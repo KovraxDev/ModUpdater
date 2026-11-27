@@ -1,0 +1,154 @@
+package dev.kovrax.modupdater.app.mods
+
+import dev.kovrax.modupdater.app.instances.instance
+import dev.kovrax.modupdater.core.check.CheckReport
+import dev.kovrax.modupdater.core.check.CheckStatus
+import dev.kovrax.modupdater.core.check.InstanceCheckResult
+import dev.kovrax.modupdater.core.check.ModCheck
+import dev.kovrax.modupdater.core.identify.IdentifiedBy
+import dev.kovrax.modupdater.core.identify.IdentifiedMod
+import dev.kovrax.modupdater.core.identify.Identification
+import dev.kovrax.modupdater.core.identify.ModSources
+import dev.kovrax.modupdater.core.instance.Instance
+import dev.kovrax.modupdater.core.instance.ModLoader
+import dev.kovrax.modupdater.core.mod.FabricModMetadata
+import dev.kovrax.modupdater.core.mod.FileHashes
+import dev.kovrax.modupdater.core.mod.ModFile
+import dev.kovrax.modupdater.core.mod.ModReadResult
+import dev.kovrax.modupdater.core.source.Channel
+import dev.kovrax.modupdater.core.source.ModVersion
+import dev.kovrax.modupdater.core.source.ReleaseType
+import dev.kovrax.modupdater.core.source.SourceKind
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import java.time.Instant
+import kotlin.io.path.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+internal fun modFile(id: String, version: String = "1.0.0", name: String? = null, icon: String? = null) = ModFile(
+    Path("/mods/$id.jar"),
+    FabricModMetadata(id, version, name, null, emptyList(), null, null, null, emptyMap(), emptyMap(), icon),
+    FileHashes("a", "b"),
+    1,
+)
+
+internal fun modVersion(source: SourceKind, number: String) = ModVersion(
+    source, "p", "v", number, number, ReleaseType.RELEASE, Instant.EPOCH, listOf("26.2"), listOf("fabric"), null,
+    emptyList(), emptyList(),
+)
+
+internal fun result(
+    instance: Instance,
+    checks: List<Pair<ModCheck, Identification>>,
+    readFailures: Int = 0,
+    skipped: String? = null,
+) = InstanceCheckResult(
+    report = CheckReport(instance, Channel.STABLE, checks.map { it.first }, skipped),
+    identified = checks.map { IdentifiedMod(it.first.mod, it.second) },
+    readFailures = List(readFailures) { ModReadResult.Failed(Path("/mods/bad$it.jar"), "bad") },
+    identifyProblems = emptyList(),
+    knownListProblems = emptyList(),
+)
+
+private fun found(sources: ModSources) = Identification.Identified(sources, IdentifiedBy.KNOWN_LIST)
+
+class ModRowsTest {
+    @Test
+    fun `rows sort by status then name and pick the badge source`() {
+        val inst = instance("A")
+        val rows = result(
+            inst,
+            listOf(
+                ModCheck(modFile("zeta", name = "Zeta"), CheckStatus.UP_TO_DATE, modVersion(SourceKind.MODRINTH, "1.0.0")) to
+                    found(ModSources(modrinth = "x")),
+                ModCheck(modFile("odin", name = "Odin"), CheckStatus.NO_COMPATIBLE_VERSION) to found(ModSources(github = "o/odin")),
+                ModCheck(modFile("sky", "1.0", "Skyblocker"), CheckStatus.UPDATE_AVAILABLE, modVersion(SourceKind.GITHUB, "2.0")) to
+                    found(ModSources(github = "s/s", modrinth = "y")),
+                ModCheck(modFile("mystery"), CheckStatus.UNKNOWN) to Identification.Unknown,
+                ModCheck(modFile("alpha", name = "Alpha"), CheckStatus.UP_TO_DATE) to found(ModSources(curseforge = 1)),
+            ),
+        ).toRows()
+
+        assertEquals(listOf("Skyblocker", "Odin", "mystery", "Alpha", "Zeta"), rows.map { it.name })
+        assertEquals(
+            listOf(SourceKind.GITHUB, SourceKind.GITHUB, null, SourceKind.CURSEFORGE, SourceKind.MODRINTH),
+            rows.map { it.source },
+        )
+        assertEquals("1.0 → 2.0", versionsText(rows[0]))
+        assertEquals("1.0.0", versionsText(rows[1]))
+    }
+
+    @Test
+    fun `counts line lists present statuses, most urgent first`() {
+        fun row(s: CheckStatus) = ModRow("n", "id", Path("/x"), null, "1", null, null, s, emptyList())
+        val state = ModListState.Loaded(
+            listOf(row(CheckStatus.UP_TO_DATE), row(CheckStatus.UPDATE_AVAILABLE), row(CheckStatus.UP_TO_DATE)),
+            unreadable = 0,
+        )
+        assertEquals("1 update · 2 up to date", state.countsLine())
+    }
+}
+
+class ModListModelTest {
+    private fun model(scope: TestScope, check: suspend (Instance, Channel) -> InstanceCheckResult) =
+        ModListModel(scope, check, io = StandardTestDispatcher(scope.testScheduler))
+
+    @Test
+    fun `checks a supported instance and caches the result`() = runTest {
+        val inst = instance("A")
+        var calls = 0
+        val m = model(this) { i, _ ->
+            calls++
+            result(i, listOf(ModCheck(modFile("a"), CheckStatus.UP_TO_DATE) to Identification.Unknown), readFailures = 2)
+        }
+        m.show(inst)
+        assertIs<ModListState.Loading>(m.state)
+        advanceUntilIdle()
+        val loaded = assertIs<ModListState.Loaded>(m.state)
+        assertEquals(1, loaded.rows.size)
+        assertEquals(2, loaded.unreadable)
+
+        m.show(null)
+        m.show(inst); advanceUntilIdle()
+        assertEquals(1, calls)
+
+        m.refresh(); advanceUntilIdle()
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun `unsupported instances are not checked`() = runTest {
+        val forge = instance("F", loader = ModLoader.FORGE)
+        val m = model(this) { _, _ -> error("must not be called") }
+        m.show(forge)
+        assertEquals(ModListState.NotSupported(forge), m.state)
+    }
+
+    @Test
+    fun `skipped report and exceptions become states, failures are not cached`() = runTest {
+        val inst = instance("A")
+        var fail = true
+        val m = model(this) { i, _ -> if (fail) error("offline") else result(i, emptyList(), skipped = "Minecraft version unknown") }
+        m.show(inst); advanceUntilIdle()
+        assertEquals(ModListState.Failed("offline"), m.state)
+        fail = false
+        m.show(inst); advanceUntilIdle()
+        assertEquals(ModListState.Skipped("Minecraft version unknown"), m.state)
+    }
+
+    @Test
+    fun `switching instances cancels the running check`() = runTest {
+        val a = instance("A")
+        val b = instance("B")
+        val m = model(this) { i, _ ->
+            result(i, listOf(ModCheck(modFile(i.name), CheckStatus.UP_TO_DATE) to Identification.Unknown))
+        }
+        m.show(a)
+        m.show(b); advanceUntilIdle()
+        assertEquals("B", assertIs<ModListState.Loaded>(m.state).rows.single().modId)
+    }
+}

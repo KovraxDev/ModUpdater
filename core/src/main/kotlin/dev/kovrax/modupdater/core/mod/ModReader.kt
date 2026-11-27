@@ -68,8 +68,43 @@ object ModReader {
             issues = contact?.string("issues"),
             depends = root.versionMap("depends"),
             breaks = root.versionMap("breaks"),
+            icon = iconPath(root["icon"]),
         )
     }
+
+    /**
+     * Reads the icon bytes at [iconPath] inside [jar]. Null when missing, unreadable or larger
+     * than [maxBytes] — an icon is never worth failing over.
+     */
+    fun readIcon(jar: Path, iconPath: String, maxBytes: Int = 1 shl 20): ByteArray? = try {
+        ZipFile(jar.toFile()).use { zip ->
+            val entry = zip.getEntry(iconPath.removePrefix("/")) ?: return null
+            if (entry.size > maxBytes) return null
+            zip.getInputStream(entry).use { it.readNBytes(maxBytes + 1) }.takeIf { it.size <= maxBytes }
+        }
+    } catch (e: IOException) {
+        null
+    }
+
+    /**
+     * `"icon": "assets/x/icon.png"` or `{ "16": "...", "128": "..." }` (size → path).
+     * From a map, picks the smallest size ≥ [ICON_SIZE], else the largest.
+     */
+    internal fun iconPath(element: JsonElement?): String? = when (element) {
+        is JsonPrimitive -> element.contentOrNull?.takeIf { it.isNotBlank() }
+        is JsonObject -> {
+            val bySize = element.mapNotNull { (k, v) ->
+                val size = k.toIntOrNull() ?: return@mapNotNull null
+                val path = (v as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                size to path
+            }.sortedBy { it.first }
+            (bySize.firstOrNull { it.first >= ICON_SIZE } ?: bySize.lastOrNull())?.second
+        }
+        else -> null
+    }
+
+    /** Icon size the UI asks for (rows show 40 dp icons; 64 px stays sharp at 150 % scaling). */
+    private const val ICON_SIZE = 64
 
     /** Authors are either `"Name"` or `{ "name": "Name", ... }`. */
     private fun personName(element: JsonElement): String? = when (element) {

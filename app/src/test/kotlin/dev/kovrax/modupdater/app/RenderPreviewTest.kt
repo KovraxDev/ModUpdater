@@ -6,13 +6,28 @@ import androidx.compose.ui.unit.Density
 import dev.kovrax.modupdater.app.instances.InstancesState
 import dev.kovrax.modupdater.app.instances.groupByLauncher
 import dev.kovrax.modupdater.app.instances.instance
+import dev.kovrax.modupdater.app.mods.IconCache
+import dev.kovrax.modupdater.app.mods.ModListState
+import dev.kovrax.modupdater.app.mods.ModRow
+import dev.kovrax.modupdater.core.check.CheckStatus
 import dev.kovrax.modupdater.core.instance.Launcher
 import dev.kovrax.modupdater.core.instance.ModLoader
 import dev.kovrax.modupdater.core.instance.ScanProblem
+import dev.kovrax.modupdater.core.source.SourceKind
+import org.jetbrains.skia.Color
 import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.Surface
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.nio.file.Path
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.io.path.Path
+import kotlin.io.path.outputStream
 import kotlin.test.Test
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -20,6 +35,9 @@ import kotlin.test.assertTrue
  * window (BRAIN.md → Decision log).
  */
 class RenderPreviewTest {
+    @TempDir
+    lateinit var dir: Path
+
     private fun render(name: String, content: @Composable () -> Unit) {
         val scene = ImageComposeScene(width = 1100, height = 720, density = Density(1f)) { AppTheme(content) }
         val image = try {
@@ -33,6 +51,19 @@ class RenderPreviewTest {
         assertTrue(out.length() > 0)
     }
 
+    /** A jar holding a 64×64 PNG icon, like a real mod. */
+    private fun jarWithIcon(name: String, color: Int): Path {
+        val surface = Surface.makeRasterN32Premul(64, 64)
+        surface.canvas.clear(color)
+        surface.canvas.drawRect(Rect.makeXYWH(16f, 16f, 32f, 32f), Paint().apply { this.color = Color.WHITE })
+        val png = surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
+        val jar = dir.resolve("$name.jar")
+        ZipOutputStream(jar.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("assets/$name/icon.png")); zip.write(png); zip.closeEntry()
+        }
+        return jar
+    }
+
     private val sample = listOf(
         instance(".minecraft", Launcher.VANILLA, mc = "26.1.2"),
         instance("Skyblock 26.2", Launcher.PRISM, mc = "26.2", loaderVersion = "0.20.1"),
@@ -40,17 +71,43 @@ class RenderPreviewTest {
         instance("Old Forge pack", Launcher.PRISM, loader = ModLoader.FORGE, mc = "1.20.1", loaderVersion = "47.3.0"),
         instance("skyblock fiyr", Launcher.MODRINTH),
     )
+    private val instances = InstancesState.Loaded(groupByLauncher(sample), listOf(ScanProblem(Path("/x"), "bad")))
+
+    private fun row(name: String, installed: String, latest: String?, source: SourceKind?, status: CheckStatus, jar: Path? = null) =
+        ModRow(name, name.lowercase(), jar ?: Path("/mods/$name.jar"), jar?.let { "assets/${it.fileName.toString().removeSuffix(".jar")}/icon.png" },
+            installed, latest, source, status, emptyList())
 
     @Test
-    fun `main screen with instances`() {
-        val state = InstancesState.Loaded(groupByLauncher(sample), listOf(ScanProblem(Path("/x"), "bad")))
-        render("main") { MainScreen(state, sample[1], {}, {}) }
+    fun `main screen with mods`() {
+        val sky = jarWithIcon("skyblocker", 0xFF2E7D32.toInt())
+        val firm = jarWithIcon("firmament", 0xFF8E24AA.toInt())
+        listOf(sky, firm).forEach { assertNotNull(IconCache.load(it, "assets/${it.fileName.toString().removeSuffix(".jar")}/icon.png")) }
+        val mods = ModListState.Loaded(
+            listOf(
+                row("Skyblocker", "mc26.1.2-0.24.7", "mc26.2-0.25.0", SourceKind.GITHUB, CheckStatus.UPDATE_AVAILABLE, sky),
+                row("Dynamic FPS", "3.102.5+26.1.2-fabric", "3.103.0+26.2-fabric", SourceKind.MODRINTH, CheckStatus.UPDATE_AVAILABLE),
+                row("SkyHanni", "9.5.0", null, SourceKind.GITHUB, CheckStatus.FAILED),
+                row("Odin", "0.4.1", null, SourceKind.MODRINTH, CheckStatus.NO_COMPATIBLE_VERSION),
+                row("some-private-mod", "1.0", null, null, CheckStatus.UNKNOWN),
+                row("Firmament", "41.2.0", "41.2.0", SourceKind.MODRINTH, CheckStatus.UP_TO_DATE, firm),
+                row("Fabric API", "0.140.0+26.2", "0.140.0+26.2", SourceKind.MODRINTH, CheckStatus.UP_TO_DATE),
+            ),
+            unreadable = 1,
+        )
+        render("main") { MainScreen(instances, sample[1], mods, {}, {}, {}) }
+    }
+
+    @Test
+    fun `detail states`() {
+        render("mods-loading") { MainScreen(instances, sample[1], ModListState.Loading, {}, {}, {}) }
+        render("mods-unsupported") { MainScreen(instances, sample[3], ModListState.NotSupported(sample[3]), {}, {}, {}) }
+        render("mods-failed") { MainScreen(instances, sample[1], ModListState.Failed("Network unreachable"), {}, {}, {}) }
     }
 
     @Test
     fun `sidebar states`() {
-        render("loading") { MainScreen(InstancesState.Loading, null, {}, {}) }
-        render("empty") { MainScreen(InstancesState.Loaded(emptyList(), emptyList()), null, {}, {}) }
-        render("failed") { MainScreen(InstancesState.Failed("Access denied"), null, {}, {}) }
+        render("loading") { MainScreen(InstancesState.Loading, null, ModListState.Idle, {}, {}, {}) }
+        render("empty") { MainScreen(InstancesState.Loaded(emptyList(), emptyList()), null, ModListState.Idle, {}, {}, {}) }
+        render("failed") { MainScreen(InstancesState.Failed("Access denied"), null, ModListState.Idle, {}, {}, {}) }
     }
 }

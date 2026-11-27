@@ -124,4 +124,36 @@ class ModReaderTest {
     fun `readFolder on missing folder is empty`() {
         assertTrue(ModReader.readFolder(dir.resolve("nope")).isEmpty())
     }
+
+    @Test
+    fun `icon as a single path`() {
+        val path = fabricJar("a.jar", """{"id":"a","version":"1","icon":"assets/a/icon.png"}""")
+        val mod = assertIs<ModReadResult.Success>(ModReader.read(path)).mod
+        assertEquals("assets/a/icon.png", mod.metadata.icon)
+    }
+
+    @Test
+    fun `icon map picks smallest size at least 64, else largest`() {
+        val json = """{"id":"a","version":"1","icon":{"16":"s.png","128":"l.png","64":"m.png"}}"""
+        assertEquals("m.png", assertIs<ModReadResult.Success>(ModReader.read(fabricJar("a.jar", json))).mod.metadata.icon)
+        val small = """{"id":"b","version":"1","icon":{"16":"s.png","32":"t.png"}}"""
+        assertEquals("t.png", assertIs<ModReadResult.Success>(ModReader.read(fabricJar("b.jar", small))).mod.metadata.icon)
+    }
+
+    @Test
+    fun `no icon is null`() {
+        val mod = assertIs<ModReadResult.Success>(ModReader.read(fabricJar("a.jar", """{"id":"a","version":"1"}"""))).mod
+        assertNull(mod.metadata.icon)
+    }
+
+    @Test
+    fun `readIcon returns bytes, null for missing entry, too big or broken jar`() {
+        val path = jar("a.jar", mapOf("fabric.mod.json" to "{}", "assets/a/icon.png" to "PNGDATA"))
+        assertEquals("PNGDATA", ModReader.readIcon(path, "assets/a/icon.png")?.decodeToString())
+        assertEquals("PNGDATA", ModReader.readIcon(path, "/assets/a/icon.png")?.decodeToString())
+        assertNull(ModReader.readIcon(path, "missing.png"))
+        assertNull(ModReader.readIcon(path, "assets/a/icon.png", maxBytes = 3))
+        val broken = dir.resolve("broken.jar").apply { writeText("not a zip") }
+        assertNull(ModReader.readIcon(broken, "icon.png"))
+    }
 }

@@ -3,12 +3,13 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] Mod list rows (icon, versions, source badge, status)
-
-## Next
 - [ ] Stable/Beta toggle (global + per-mod)
 
+## Next
+- [ ] `BackupManager` + snapshots + keep-last-N
+
 ## Done
+- [x] Mod list rows: icon from jar, installed → latest, source badge, status; per-instance cache + Check again; pipeline moved to core `InstanceChecker` (CLI uses it too) (`app/mods/`, `core/check/`)
 - [x] Sidebar: instances grouped by launcher, selection kept across Refresh, loading/empty/error states, non-Fabric greyed out (`app/instances/`)
 - [x] Theme: `Theme.kt` (palette, M3 dark scheme, shapes, 200 ms ease-out), Inter 4.1 bundled, placeholder screen + offscreen render test (`app/`)
 - [x] CLI `instances` / `check <n>` (`cli/`) + `UpdateChecker` (GitHub → Modrinth, batched, no downgrades) (`core/check/`); tried on a real Modrinth App instance
@@ -39,7 +40,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 ### v0.2 — App
 - [x] Theme (`Theme.kt`, palette, Inter font)
 - [x] Sidebar with instances
-- [ ] Mod list rows (icon, versions, source badge, status)
+- [x] Mod list rows (icon, versions, source badge, status)
 - [ ] Stable/Beta toggle (global + per-mod)
 - [ ] `BackupManager` + snapshots + keep-last-N
 - [ ] Update all → download, verify hash, swap
@@ -77,6 +78,9 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [ ] CurseForge: apply for an API key or stay check-only?
 
 ## Backlog (ideas and bugs not being worked on)
+- Mod list: "Check failed" / rate-limited rows don't show *why* — add a tooltip or detail with `ModRow.errors`
+- Mod list: GitHub rate limit already hit on James's 50-mod instance after a few checks ("retry in 1457s") — the Modrinth-first backlog item matters before v0.2 ships
+- App: GitHub token sign-in — app reads `GITHUB_TOKEN` env only for now
 - Sidebar: "N folders couldn't be read" has no detail view yet — show paths + reasons on click
 - Sidebar: use real icons (refresh, launcher logos) — no icon library yet; text button for now
 - Check: a wrong GitHub link (404) shows as an error even when Modrinth answered — hide errors from sources that were skipped past

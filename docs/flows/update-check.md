@@ -4,6 +4,9 @@
 GitHub → Modrinth (CurseForge not wired yet). Jars Modrinth matched by hash are checked in **one**
 batched `version_files/update` call for the whole folder.
 
+The whole read → identify → check run for one instance is `core/check/InstanceChecker` — the CLI
+`check` command and the app's mod list both call it.
+
 ```mermaid
 flowchart TD
     A[Identified mod] --> U{Unknown?}

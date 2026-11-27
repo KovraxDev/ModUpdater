@@ -83,6 +83,10 @@ Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
 - 2026-11-27 — `AppInfo.DISPLAY_NAME` ("Skyblock Mod Updater") for UI; `NAME` stays the User-Agent token.
 - 2026-11-27 — App state lives in plain classes holding Compose `mutableStateOf` (e.g. `InstancesModel`), scan runs on an injectable IO dispatcher — testable with `runTest`, no window; composables take state + callbacks only.
 - 2026-11-27 — Sidebar lists every instance found; only Fabric/Quilt (and unknown loader) are selectable as supported — others shown greyed out with "not supported", so users see why a pack is missing.
+- 2026-11-27 — Read → identify → check pipeline lives in core `InstanceChecker` (`create()` wires the bundled known list, Modrinth, GitHub with file cache under `AppPaths.cacheDir()`); CLI and app both call it — it was in the CLI's `main`, which broke "all logic in core".
+- 2026-11-27 — `FabricModMetadata.icon` (string or size map; map → smallest ≥ 64 px, else largest) + `ModReader.readIcon` (≤ 1 MB, null on any problem); app decodes with Skia and caches per jar+path.
+- 2026-11-27 — Mod list: rows sorted update → failed → no fit → unknown → up to date, then name; badge = source of the latest version, else first known source (GitHub → Modrinth → CurseForge), else "No source". Status colours: update = accent, up to date = good, no fit = warn, failed = bad, unknown = secondary.
+- 2026-11-27 — Check results cached per instance (by game folder) for the app session; failures aren't cached; "Check again" forces a new check. Channel fixed to Stable until the toggle task.
 
 ## Conventions
 - Commits: `type: summary` — `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `session`.

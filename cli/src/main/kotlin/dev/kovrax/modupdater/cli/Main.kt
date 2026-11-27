@@ -1,23 +1,13 @@
 package dev.kovrax.modupdater.cli
 
-import dev.kovrax.modupdater.core.AppInfo
 import dev.kovrax.modupdater.core.check.CheckReport
 import dev.kovrax.modupdater.core.check.CheckStatus
-import dev.kovrax.modupdater.core.check.UpdateChecker
-import dev.kovrax.modupdater.core.identify.KnownModsList
-import dev.kovrax.modupdater.core.identify.KnownModsLoad
-import dev.kovrax.modupdater.core.identify.ModIdentifier
+import dev.kovrax.modupdater.core.check.InstanceChecker
 import dev.kovrax.modupdater.core.instance.Instance
 import dev.kovrax.modupdater.core.instance.InstanceScanner
-import dev.kovrax.modupdater.core.mod.ModReadResult
-import dev.kovrax.modupdater.core.mod.ModReader
 import dev.kovrax.modupdater.core.source.Channel
-import dev.kovrax.modupdater.core.source.FileResponseCache
-import dev.kovrax.modupdater.core.source.GitHubSource
-import dev.kovrax.modupdater.core.source.ModrinthSource
 import dev.kovrax.modupdater.core.source.SourceError
 import kotlinx.coroutines.runBlocking
-import kotlin.io.path.Path
 import kotlin.system.exitProcess
 
 private const val USAGE = """Usage:
@@ -71,24 +61,12 @@ private suspend fun check(which: String, channel: Channel): Int {
     println("${instance.name} — ${instance.launcher.displayName}, MC ${instance.minecraftVersion ?: "?"}, ${instance.loader}, ${channel.name.lowercase()}")
     println(instance.modsDir)
 
-    val read = ModReader.readFolder(instance.modsDir)
-    val mods = read.filterIsInstance<ModReadResult.Success>().map { it.mod }
-    read.filterIsInstance<ModReadResult.Failed>().forEach { System.err.println("! ${it.path.fileName}: ${it.reason}") }
-
-    val known = when (val k = KnownModsList.bundled()) {
-        is KnownModsLoad.Ok -> k.knownMods.also { k.problems.forEach { p -> System.err.println("! known-mods.json $p") } }
-        is KnownModsLoad.Failed -> null.also { System.err.println("! known-mods.json: ${k.reason}") }
-    }
-    val modrinth = ModrinthSource()
-    val github = GitHubSource(
-        cache = FileResponseCache(cacheDir()),
-        token = System.getenv("GITHUB_TOKEN")?.takeIf { it.isNotBlank() },
-    )
-    val identifier = if (known != null) ModIdentifier(known, modrinth) else ModIdentifier(modrinth = modrinth)
-    val idReport = identifier.identify(mods)
-    idReport.problems.forEach { System.err.println("! identify: ${describe(it)}") }
-
-    val report = UpdateChecker(github, modrinth).check(instance, idReport.mods, channel)
+    val result = InstanceChecker.create(githubToken = System.getenv("GITHUB_TOKEN")?.takeIf { it.isNotBlank() })
+        .check(instance, channel)
+    result.readFailures.forEach { System.err.println("! ${it.path.fileName}: ${it.reason}") }
+    result.knownListProblems.forEach { System.err.println("! known-mods.json: $it") }
+    result.identifyProblems.forEach { System.err.println("! identify: ${describe(it)}") }
+    val report = result.report
     print(report)
     return 0
 }
@@ -137,8 +115,3 @@ private fun describe(e: SourceError) = when (e) {
     is SourceError.BadResponse -> "bad response: ${e.message}"
     is SourceError.Unsupported -> e.message
 }
-
-/** `%LOCALAPPDATA%/SkyblockModUpdater/cache/github`, so repeat runs don't spend GitHub's 60/hour. */
-private fun cacheDir() = (System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let(::Path)
-    ?: Path(System.getProperty("user.home"), "AppData", "Local"))
-    .resolve(AppInfo.NAME).resolve("cache").resolve("github")

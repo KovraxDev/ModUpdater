@@ -26,6 +26,8 @@ data class FabricModMetadata(
     /** Mod id → version ranges. A single range in the JSON becomes a one-item list. */
     val depends: Map<String, List<String>>,
     val breaks: Map<String, List<String>>,
+    /** Path of the icon PNG inside the jar, if the mod declares one. */
+    val icon: String? = null,
 ) {
     /** Display name, falling back to the id like Fabric does. */
     val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: id
