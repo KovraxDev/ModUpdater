@@ -54,6 +54,10 @@ Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
 - 2026-11-27 — Added `org.xerial:sqlite-jdbc` (~12 MB, all-platform natives) — Modrinth App keeps instance metadata only in SQLite `app.db`. We read a temp copy of the DB, never the app's own file.
 - 2026-11-27 — MultiMC isn't auto-scanned (portable, no default folder); `InstanceScanner.multiMc(root)` reuses `PrismScanner` for a user-added folder.
 - 2026-11-27 — App identity (name, version, User-Agent) lives in `core/AppInfo.kt` — shared by app and future mod.
+- 2026-11-27 — One HTTP setup in `core/CoreHttp.kt` (UserAgent, JSON, timeouts); sources take an `HttpClient` so tests pass `CoreHttp.create(MockEngine)` — one place for headers, no real network in tests.
+- 2026-11-27 — Sources return `SourceResult` (Ok / Err with `SourceError`: Network, RateLimited, Http, BadResponse, Unsupported) and a shared `ModVersion` model — same shape for GitHub/Modrinth/CurseForge.
+- 2026-11-27 — Channels: Stable = `release`, Beta = `release`+`beta`; alphas never offered — alphas are often broken dev builds.
+- 2026-11-27 — Modrinth: hash calls are batched (one request per folder); Quilt instances query `quilt`+`fabric`; project list endpoint can't filter by type, so we filter client-side.
 
 ## Conventions
 - Commits: `type: summary` — `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `session`.
@@ -83,6 +87,7 @@ Apple-inspired, dark blue. Inter font, 12 px card radius, 200 ms ease-out.
 - Modrinth App's schema changes often (big instance rework in mid-2026) — scanner handles both shapes; expect more changes.
 - Lunar Client also writes into `.minecraft` (`.lunar-instance.lock`) — it isn't a vanilla profile; ignore.
 - Launcher paths in the spec are unverified — verify each before relying on it.
+- Modrinth API: 300 req/min per IP, `X-Ratelimit-Reset` = seconds. `/version_files*` answers a map keyed by the input hash; unknown hashes are just missing. `GET /project/{id}/version` takes `loaders`/`game_versions` as JSON-array strings.
 - Fabric **loader** ≠ Fabric **API**. API is a normal mod; the loader lives in the launcher's instance file (`mmc-pack.json`, Modrinth profile, `minecraftinstance.json`, vanilla `versions/`).
 - Check *installed* mods' `depends.fabricloader` ranges too — one may cap the loader.
 - Windows paths: never hardcode `C:\Users\...`; use `%APPDATA%`/`user.home`.

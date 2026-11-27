@@ -3,13 +3,13 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] Modrinth source: hash lookup + latest version by MC version/loader/channel
+- [ ] GitHub source: latest release + correct jar asset, with caching
 
 ## Next
-- [ ] GitHub source: latest release + correct jar asset, with caching
 - [ ] v0.1 core — see milestone below
 
 ## Done
+- [x] Modrinth source: hash lookup + latest version by MC version/loader/channel (`core/source/`)
 - [x] `InstanceScanner`: Modrinth App (SQLite), CurseForge, ATLauncher auto-found; MultiMC via added folder
 - [x] `InstanceScanner`: vanilla + Prism, paths verified on a real install (`core/instance/`)
 - [x] `ModReader`: read `fabric.mod.json` from a jar, compute SHA-1/SHA-512 (`core/mod/`)
@@ -24,7 +24,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [x] `ModReader`: read `fabric.mod.json` from a jar, compute hashes
 - [x] `InstanceScanner`: vanilla + Prism (verify paths first)
 - [x] `InstanceScanner`: Modrinth App, CurseForge App, MultiMC, ATLauncher
-- [ ] Modrinth source: hash lookup + latest version by MC version/loader/channel
+- [x] Modrinth source: hash lookup + latest version by MC version/loader/channel
 - [ ] GitHub source: latest release + correct jar asset, with caching
 - [ ] `ModIdentifier` pipeline (metadata → known list → Modrinth → GitHub → Unknown)
 - [ ] Known-mods list `known-mods.json` with first 10 Skyblock mods
@@ -71,6 +71,8 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [ ] CurseForge: apply for an API key or stay check-only?
 
 ## Backlog (ideas and bugs not being worked on)
+- Modrinth: chunk very large hash batches (no documented limit; fine for normal mods folders)
+- Modrinth: check `version_types` filtering against a live response once (docs don't spell out semantics)
 - Install new mods from the known list (post-v1)
 - Show disabled mods (`*.jar.disabled`, Prism/Modrinth App) in the list — `ModReader.readFolder` skips them for now
 - Prism portable / Scoop installs aren't found by default — covered by manual "Add folder" for now
