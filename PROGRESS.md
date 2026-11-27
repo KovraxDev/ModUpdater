@@ -3,12 +3,13 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] CLI command: scan an instance and print current vs latest
-
-## Next
 - [ ] Theme (`Theme.kt`, palette, Inter font)
 
+## Next
+- [ ] Sidebar with instances
+
 ## Done
+- [x] CLI `instances` / `check <n>` (`cli/`) + `UpdateChecker` (GitHub → Modrinth, batched, no downgrades) (`core/check/`); tried on a real Modrinth App instance
 - [x] Known-mods list `known-mods.json` (10 Skyblock mods) + `KnownModsList` loader, bundled fallback (`core/identify/`)
 - [x] `ModIdentifier` pipeline: known list → Modrinth hash (batched) → GitHub link → user link → Unknown (`core/identify/`)
 - [x] GitHub source: latest release + correct jar asset, ETag + freshness cache (`core/source/`)
@@ -31,7 +32,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [x] GitHub source: latest release + correct jar asset, with caching
 - [x] `ModIdentifier` pipeline (metadata → known list → Modrinth → GitHub → Unknown)
 - [x] Known-mods list `known-mods.json` with first 10 Skyblock mods
-- [ ] CLI command: scan an instance and print current vs latest
+- [x] CLI command: scan an instance and print current vs latest
 
 ### v0.2 — App
 - [ ] Theme (`Theme.kt`, palette, Inter font)
@@ -74,13 +75,17 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [ ] CurseForge: apply for an API key or stay check-only?
 
 ## Backlog (ideas and bugs not being worked on)
+- Check: a wrong GitHub link (404) shows as an error even when Modrinth answered — hide errors from sources that were skipped past
+- Check: GitHub calls are one per mod (60/hour unauthenticated) — a 50-mod folder with many GitHub links can hit the limit on first run; consider Modrinth-first when the jar came from Modrinth (needs a decision)
+- CLI: console shows `—`/`·` as `?` on Windows code pages — set UTF-8 output or use ASCII
+- Known list could drop `github` for Odin (jar name has no MC version) — checker already prefers Modrinth there
 - Known list: fetch `known-mods.json` from the repo at launch (cache + fall back to `KnownModsList.bundled()`)
 - Known list: add CurseForge ids (Modrinth API doesn't give them; CurseForge API needs a key)
 - Known list: maybe add Modern Warp Menu, PackCore, Hypixel Mod API, more mods
 - SkyHanni: GitHub has 9.5.0 but Modrinth's newest *release* is 9.0.0 — check how they mark versions there
 - User links: save/load store (JSON in app data) — `UserLinks` is only an interface so far
 - GitHub: only the newest 30 releases are checked — page further if a mod spams releases for other MC versions
-- GitHub: download verify must hash SHA-256 (asset `digest`); `Hashing` only does SHA-1/512 today
+- GitHub: download verify must check SHA-256 against the asset `digest` (`Hashing` now computes SHA-256)
 - Modrinth: chunk very large hash batches (no documented limit; fine for normal mods folders)
 - Modrinth: check `version_types` filtering against a live response once (docs don't spell out semantics)
 - Install new mods from the known list (post-v1)
@@ -94,6 +99,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 
 ## Session log
 Newest at the top. One line each: date — what got done — context used.
+- 2026-11-27 — CLI + `UpdateChecker`; real run on `skyblock fiyr` found + fixed GitHub downgrades and Odin's MC-less jar; SHA-256 hashing; 85 tests — ~150k
 - 2026-11-27 — `known-mods.json` (10 mods, ids read from real jars) + `KnownModsList` loader, bundled via processResources; 78 tests — ~90k
 - 2026-11-27 — Modrinth source (hash lookup, latest by channel), GitHub source (jar picking, ETag + freshness cache), `ModIdentifier` pipeline; 73 tests — ~95k
 - 2026-11-27 — First commit of planning files; Gradle multi-module setup (`core`, `app`), build + 1 test passing; GitHub Actions CI green; `ModReader` + hashing; `InstanceScanner` for all 6 launchers (34 tests total) — ~125k

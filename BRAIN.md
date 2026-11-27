@@ -15,6 +15,7 @@ A free, open-source Windows app that finds every mod in a player's Minecraft ins
 ```
 core/   pure Kotlin, no UI — detection, identification, sources, conflicts, backups
 app/    Compose Desktop UI, depends on core
+cli/    dev/debug command line (`instances`, `check`), depends on core
 mod/    (v3) Fabric mod, depends on core
 ```
 Rule: **all logic lives in `core`**. `app` only displays and calls core. This is what makes the mod cheap later.
@@ -26,6 +27,7 @@ Core components:
 | `ModReader` | Reads `fabric.mod.json` from each jar, computes SHA-1/SHA-512 |
 | `ModIdentifier` | metadata → known list → Modrinth hash → GitHub link → Unknown |
 | `UpdateSource` (GitHub / Modrinth / CurseForge) | Latest version for an MC version + channel |
+| `UpdateChecker` | Current vs latest per mod, GitHub → Modrinth, no downgrades (`docs/flows/update-check.md`) |
 | `ConflictChecker` | Duplicates, wrong MC version, missing deps, `breaks` |
 | `LoaderAdvisor` | Fabric loader mismatches: update loader vs older mod version vs hold back |
 | `BackupManager` | Snapshots to `mods-backup/<timestamp>/`, rollback, keep last N |
@@ -67,6 +69,12 @@ Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
 - 2026-11-27 — GitHub link step reads `contact.sources`, then `homepage`, then `issues` — many mods only set one of them.
 - 2026-11-27 — `known-mods.json` format: `{schema, mods:[{modId, name, github, modrinth, curseforge}]}`; `modrinth` is the project **id** (slugs change); `github` only set when that repo's Releases carry the jar. Loaded by `KnownModsList` (lenient, bad entries skipped as problems, newer schema = Failed).
 - 2026-11-27 — Repo-root `known-mods.json` is copied into core's resources by `processResources` — one file, bundled as the offline fallback.
+- 2026-11-27 — CLI is its own `cli` module (Gradle `application`, `./gradlew :cli:run --args="check 1"`), not a mode of `app` — no Compose on the classpath, same core calls the UI will make.
+- 2026-11-27 — `UpdateChecker` never offers a downgrade: a source's newest fit that's older than the installed jar is skipped and the next source tried — GitHub's newest 26.1 build was older than Modrinth's (Skyblocker, Dynamic FPS on a real instance).
+- 2026-11-27 — A GitHub jar with no MC version in its name/tag is only used when Modrinth has nothing — Odin ships `Odin-0.4.1.jar` for 26.3 only; it was offered for 26.1.2.
+- 2026-11-27 — "Same version" = any positive match (hash, version id, file name, version string); a hash mismatch alone isn't "different" — GitHub and Modrinth builds of one release can differ byte-for-byte.
+- 2026-11-27 — `Hashing` computes SHA-256 too (`FileHashes.sha256`) — GitHub only gives SHA-256 digests.
+- 2026-11-27 — `cli` adds `slf4j-nop` at runtime — Ktor logs via SLF4J and printed a "no provider" warning.
 - 2026-11-27 — Known list and user links are `fun interface`s (`KnownMods`, `UserLinks`) — loading/saving comes in later tasks; tests use plain maps.
 
 ## Conventions
@@ -105,6 +113,9 @@ Apple-inspired, dark blue. Inter font, 12 px card radius, 200 ms ease-out.
 - Windows paths: never hardcode `C:\Users\...`; use `%APPDATA%`/`user.home`.
 
 - Skyblock mods without GitHub release jars (Modrinth only): SkyBlock PV, SkyOcean, Catharsis (meowdding), Aaron's Mod, SkyblockAddons-unofficial. Odin's jar name has no MC version.
+
+- **Verified on a real install (2026-11-27):** Modrinth App scanner finds instances (new schema) under `%APPDATA%/ModrinthApp/profiles/<path>/`.
+- Version strings are wild: `mc26.1.2-0.24.7`, `Fabric-MC26.1-v1.2.0`, `3.102.5+26.1.2-fabric`, `v6.11.0+26.1.2`. Use `UpdateChecker.compareVersions`, not string compare.
 
 ## Glossary
 - **Instance** — one launcher profile with its own `mods` folder.

@@ -11,7 +11,7 @@ data class ModFile(
 )
 
 /** Lowercase hex digests of the whole file. Modrinth looks up versions by either. */
-data class FileHashes(val sha1: String, val sha512: String)
+data class FileHashes(val sha1: String, val sha512: String, val sha256: String? = null)
 
 /** The parts of `fabric.mod.json` the updater uses. Unknown fields are ignored. */
 data class FabricModMetadata(
