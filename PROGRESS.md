@@ -3,12 +3,13 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] Theme (`Theme.kt`, palette, Inter font)
-
-## Next
 - [ ] Sidebar with instances
 
+## Next
+- [ ] Mod list rows (icon, versions, source badge, status)
+
 ## Done
+- [x] Theme: `Theme.kt` (palette, M3 dark scheme, shapes, 200 ms ease-out), Inter 4.1 bundled, placeholder screen + offscreen render test (`app/`)
 - [x] CLI `instances` / `check <n>` (`cli/`) + `UpdateChecker` (GitHub → Modrinth, batched, no downgrades) (`core/check/`); tried on a real Modrinth App instance
 - [x] Known-mods list `known-mods.json` (10 Skyblock mods) + `KnownModsList` loader, bundled fallback (`core/identify/`)
 - [x] `ModIdentifier` pipeline: known list → Modrinth hash (batched) → GitHub link → user link → Unknown (`core/identify/`)
@@ -35,7 +36,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [x] CLI command: scan an instance and print current vs latest
 
 ### v0.2 — App
-- [ ] Theme (`Theme.kt`, palette, Inter font)
+- [x] Theme (`Theme.kt`, palette, Inter font)
 - [ ] Sidebar with instances
 - [ ] Mod list rows (icon, versions, source badge, status)
 - [ ] Stable/Beta toggle (global + per-mod)
@@ -93,7 +94,6 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - Prism portable / Scoop installs aren't found by default — covered by manual "Add folder" for now
 - CurseForge custom modding folder (moved in app settings) isn't read — only the default path. Find where the app stores it
 - MultiMC has no default location — needs "Add folder" (v0.3) to be usable
-- `compose.material3` accessor is deprecated — switch `app` to the direct `org.jetbrains.compose.material3:material3` coordinate
 - Modrinth App: check whether it re-syncs/overwrites jars we swap (it tracks `instance_files` by SHA-1) before v0.2 "Update all"
 - Read nested jars (`META-INF/jars/`, jar-in-jar) for conflict checks in v0.3
 

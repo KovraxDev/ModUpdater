@@ -13,7 +13,7 @@ kotlin {
 dependencies {
     implementation(project(":core"))
     implementation(compose.desktop.currentOs)
-    implementation(compose.material3)
+    implementation(libs.compose.material3)
     implementation(libs.coroutines.swing)
 
     testImplementation(kotlin("test"))

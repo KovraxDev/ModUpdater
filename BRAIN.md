@@ -76,6 +76,11 @@ Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
 - 2026-11-27 — `Hashing` computes SHA-256 too (`FileHashes.sha256`) — GitHub only gives SHA-256 digests.
 - 2026-11-27 — `cli` adds `slf4j-nop` at runtime — Ktor logs via SLF4J and printed a "no provider" warning.
 - 2026-11-27 — Known list and user links are `fun interface`s (`KnownMods`, `UserLinks`) — loading/saving comes in later tasks; tests use plain maps.
+- 2026-11-27 — Material 3 via direct coordinate `org.jetbrains.compose.material3:material3` 1.9.0 in the version catalog — the `compose.material3` accessor is deprecated.
+- 2026-11-27 — Inter 4.1 (OFL, `rsms/inter` release) bundled as 4 static TTFs (Regular/Medium/SemiBold/Bold) in `app/src/main/resources/font/` with its licence; loaded from bytes, falls back to the system font if missing — variable font not used, static weights are simpler in Compose.
+- 2026-11-27 — Theme: `Palette` (only hex colours), M3 dark scheme mapped onto it, extra `AppTheme.colors` (good/warn/bad/secondary text), `Design.CardShape` + `Design.motion()` (200 ms ease-out).
+- 2026-11-27 — UI is checked by rendering offscreen (`ImageComposeScene` test → `app/build/preview/*.png`), not by opening a window — James may be in-game; no focus stealing.
+- 2026-11-27 — `AppInfo.DISPLAY_NAME` ("Skyblock Mod Updater") for UI; `NAME` stays the User-Agent token.
 
 ## Conventions
 - Commits: `type: summary` — `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `session`.
@@ -95,7 +100,8 @@ Apple-inspired, dark blue. Inter font, 12 px card radius, 200 ms ease-out.
 | Good / warn / bad | `#34C77B` / `#F5B544` / `#FF5C5C` |
 
 ## Gotchas
-- `compose.desktop.currentOs` doesn't pull Material 3 — add `compose.material3` explicitly.
+- `compose.desktop.currentOs` doesn't pull Material 3 — add `libs.compose.material3` explicitly.
+- Compose `Text` outside a `Surface` renders black — put screens inside `Surface(color = background)` so content colour is set.
 - Build prints a Gradle-11 deprecation (`Configuration.setVisible`) — it's from the Kotlin/Compose plugins, not our scripts. Ignore until they update.
 - GitHub API: ~60 requests/hour unauthenticated → cache responses, batch checks, optional sign-in.
 - GitHub releases often have several jars → match MC version in the filename, skip `-sources`/`-dev`.
