@@ -80,6 +80,8 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [ ] CurseForge: apply for an API key or stay check-only?
 
 ## Backlog (ideas and bugs not being worked on)
+- Update: detect a running Minecraft for this instance before updating (process/lock check) — file locks alone aren't reliable (BRAIN gotcha)
+- Update: show download progress in bytes, not just mod count
 - Backups: keep-last-N is fixed at 3 — make it a setting with the settings store
 - Backups: v1.x loader updates must add the launcher's instance file to the same snapshot (manifest has no field for it yet; bump `schema`)
 - Channels: persist global + per-mod choices (needs a settings store in app data)

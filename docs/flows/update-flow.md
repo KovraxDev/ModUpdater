@@ -24,11 +24,12 @@ flowchart TD
     I --> J
     J --> K{User confirms?}
     K -- no --> Z[Nothing changes]
-    K -- yes --> L[Create backup snapshot<br/>mods-backup/timestamp<br/>only the jars being replaced]
-    L --> M[Download new jars to temp]
-    M --> N{Hash matches?}
+    K -- yes --> M[Download new jars to<br/>mods-backup/.download]
+    M --> N{Hash, size and<br/>same mod id OK?}
     N -- no --> O[Keep old jar, report error]
-    N -- yes --> P[Swap new jar into mods/,<br/>record it in snapshot.json]
+    N -- yes --> L[Create backup snapshot<br/>mods-backup/timestamp<br/>only the jars being replaced]
+    L --> P[Move new jar into mods/, delete old,<br/>record it in snapshot.json]
+    P -- old jar locked --> O
     O --> Q[Summary + Roll back button]
     P --> Q
     Q --> R[Prune old snapshots past keep-last-N]
