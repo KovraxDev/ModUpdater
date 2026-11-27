@@ -1,0 +1,77 @@
+# BRAIN.md — the project's long-term memory
+
+Everything a fresh session needs to understand this project without asking. Keep it current; keep it tight. Full spec: **Skyblock Mod Updater — App Spec** (Claude Doc) → https://claude.ai/artifact/63hrTZSXUa4JLjg1yQWPaG
+
+## What it is
+A free, open-source Windows app that finds every mod in a player's Minecraft instances and updates them with one button. Built for the Hypixel Skyblock community, works for any Fabric mod. Runs while the game is closed (no locked jars).
+
+**v1 non-goals:** installing new mods, macOS/Linux, running inside Minecraft.
+
+## Target
+- Minecraft 1.21+ / 26.x, Fabric loader. Aim for 26.2 when it's out.
+- Windows first → macOS/Linux in v2 → Fabric mod in v3.
+
+## Architecture
+```
+core/   pure Kotlin, no UI — detection, identification, sources, conflicts, backups
+app/    Compose Desktop UI, depends on core
+mod/    (v3) Fabric mod, depends on core
+```
+Rule: **all logic lives in `core`**. `app` only displays and calls core. This is what makes the mod cheap later.
+
+Core components:
+| Component | Job |
+|---|---|
+| `InstanceScanner` | Finds launcher instances + their `mods` folders, MC version, loader |
+| `ModReader` | Reads `fabric.mod.json` from each jar, computes SHA-1/SHA-512 |
+| `ModIdentifier` | metadata → known list → Modrinth hash → GitHub link → Unknown |
+| `UpdateSource` (GitHub / Modrinth / CurseForge) | Latest version for an MC version + channel |
+| `ConflictChecker` | Duplicates, wrong MC version, missing deps, `breaks` |
+| `LoaderAdvisor` | Fabric loader mismatches: update loader vs older mod version vs hold back |
+| `BackupManager` | Snapshots to `mods-backup/<timestamp>/`, rollback, keep last N |
+| `Updater` | Runs the flow in `docs/flows/update-flow.md` |
+
+## Stack
+Kotlin (JVM) · Compose Multiplatform Desktop · Ktor client · kotlinx.serialization · kotlinx.coroutines · JUnit 5 + kotlin.test · Gradle (Kotlin DSL) · jpackage via Compose Gradle plugin · GitHub Actions for builds.
+
+## Decision log
+Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
+- 2026-11-27 — Desktop app before mod — no jar locking, no MC-version dependency, simpler to ship.
+- 2026-11-27 — Kotlin + Compose Desktop — same language as the future Fabric mod, so `core` is reused.
+- 2026-11-27 — Source order GitHub → Modrinth → CurseForge — James's preference; Modrinth API is the most reliable fallback.
+- 2026-11-27 — CurseForge is check-only in v1 — its API key can't be hidden in a public app.
+- 2026-11-27 — Backups outside `mods/`, keep last 3 snapshots — the game would load jars left inside `mods/`.
+- 2026-11-27 — Known-mods list is a JSON file in the repo, fetched at launch — new mods without an app release.
+- 2026-11-27 — Distribution: GitHub Releases, installer (.msi) + portable (.zip), self-update.
+- 2026-11-27 — Fabric loader mismatches: recommend in v1 (update loader → else older compatible mod version → else hold back); automatic loader updates in a later build, off by default, instance file backed up into the same snapshot.
+
+## Conventions
+- Commits: `type: summary` — `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `session`.
+- Every core class gets unit tests; anything touching files is tested in a temp dir.
+- Network calls go through one `HttpClient` with a proper User-Agent: `SkyblockModUpdater/<version> (github.com/<owner>/<repo>)`.
+- Errors are values (`Result`/sealed classes) in core, never swallowed. The UI decides how to show them.
+- No hex colours in UI code outside `Theme.kt`.
+
+## Design
+Apple-inspired, dark blue. Inter font, 12 px card radius, 200 ms ease-out.
+| Role | Colour |
+|---|---|
+| Background | `#0B1426` |
+| Surface | `#14223D` |
+| Accent | `#3D7BFF` |
+| Text / secondary | `#F2F5FA` / `#9AA8C2` |
+| Good / warn / bad | `#34C77B` / `#F5B544` / `#FF5C5C` |
+
+## Gotchas
+- GitHub API: ~60 requests/hour unauthenticated → cache responses, batch checks, optional sign-in.
+- GitHub releases often have several jars → match MC version in the filename, skip `-sources`/`-dev`.
+- Prism instances may use `minecraft/` or `.minecraft/` — check both.
+- Launcher paths in the spec are unverified — verify each before relying on it.
+- Fabric **loader** ≠ Fabric **API**. API is a normal mod; the loader lives in the launcher's instance file (`mmc-pack.json`, Modrinth profile, `minecraftinstance.json`, vanilla `versions/`).
+- Check *installed* mods' `depends.fabricloader` ranges too — one may cap the loader.
+- Windows paths: never hardcode `C:\Users\...`; use `%APPDATA%`/`user.home`.
+
+## Glossary
+- **Instance** — one launcher profile with its own `mods` folder.
+- **Channel** — Stable (releases) or Beta (pre-releases/beta files).
+- **Snapshot** — one backup folder created per update run.
