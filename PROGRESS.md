@@ -3,12 +3,13 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] Sidebar with instances
-
-## Next
 - [ ] Mod list rows (icon, versions, source badge, status)
 
+## Next
+- [ ] Stable/Beta toggle (global + per-mod)
+
 ## Done
+- [x] Sidebar: instances grouped by launcher, selection kept across Refresh, loading/empty/error states, non-Fabric greyed out (`app/instances/`)
 - [x] Theme: `Theme.kt` (palette, M3 dark scheme, shapes, 200 ms ease-out), Inter 4.1 bundled, placeholder screen + offscreen render test (`app/`)
 - [x] CLI `instances` / `check <n>` (`cli/`) + `UpdateChecker` (GitHub → Modrinth, batched, no downgrades) (`core/check/`); tried on a real Modrinth App instance
 - [x] Known-mods list `known-mods.json` (10 Skyblock mods) + `KnownModsList` loader, bundled fallback (`core/identify/`)
@@ -37,7 +38,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 
 ### v0.2 — App
 - [x] Theme (`Theme.kt`, palette, Inter font)
-- [ ] Sidebar with instances
+- [x] Sidebar with instances
 - [ ] Mod list rows (icon, versions, source badge, status)
 - [ ] Stable/Beta toggle (global + per-mod)
 - [ ] `BackupManager` + snapshots + keep-last-N
@@ -76,6 +77,8 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [ ] CurseForge: apply for an API key or stay check-only?
 
 ## Backlog (ideas and bugs not being worked on)
+- Sidebar: "N folders couldn't be read" has no detail view yet — show paths + reasons on click
+- Sidebar: use real icons (refresh, launcher logos) — no icon library yet; text button for now
 - Check: a wrong GitHub link (404) shows as an error even when Modrinth answered — hide errors from sources that were skipped past
 - Check: GitHub calls are one per mod (60/hour unauthenticated) — a 50-mod folder with many GitHub links can hit the limit on first run; consider Modrinth-first when the jar came from Modrinth (needs a decision)
 - CLI: console shows `—`/`·` as `?` on Windows code pages — set UTF-8 output or use ASCII

@@ -81,6 +81,8 @@ Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
 - 2026-11-27 — Theme: `Palette` (only hex colours), M3 dark scheme mapped onto it, extra `AppTheme.colors` (good/warn/bad/secondary text), `Design.CardShape` + `Design.motion()` (200 ms ease-out).
 - 2026-11-27 — UI is checked by rendering offscreen (`ImageComposeScene` test → `app/build/preview/*.png`), not by opening a window — James may be in-game; no focus stealing.
 - 2026-11-27 — `AppInfo.DISPLAY_NAME` ("Skyblock Mod Updater") for UI; `NAME` stays the User-Agent token.
+- 2026-11-27 — App state lives in plain classes holding Compose `mutableStateOf` (e.g. `InstancesModel`), scan runs on an injectable IO dispatcher — testable with `runTest`, no window; composables take state + callbacks only.
+- 2026-11-27 — Sidebar lists every instance found; only Fabric/Quilt (and unknown loader) are selectable as supported — others shown greyed out with "not supported", so users see why a pack is missing.
 
 ## Conventions
 - Commits: `type: summary` — `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `session`.
