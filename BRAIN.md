@@ -58,6 +58,10 @@ Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
 - 2026-11-27 — Sources return `SourceResult` (Ok / Err with `SourceError`: Network, RateLimited, Http, BadResponse, Unsupported) and a shared `ModVersion` model — same shape for GitHub/Modrinth/CurseForge.
 - 2026-11-27 — Channels: Stable = `release`, Beta = `release`+`beta`; alphas never offered — alphas are often broken dev builds.
 - 2026-11-27 — Modrinth: hash calls are batched (one request per folder); Quilt instances query `quilt`+`fabric`; project list endpoint can't filter by type, so we filter client-side.
+- 2026-11-27 — GitHub: list endpoint (newest 30 releases), not `/releases/latest` — `latest` skips pre-releases, which the Beta channel needs.
+- 2026-11-27 — GitHub cache: `ResponseCache` (memory or one JSON file per URL); answers < 30 min old reused with no request, older ones revalidated by ETag — an unauthenticated 304 still costs one of the 60/hour.
+- 2026-11-27 — GitHub jar picked by file name (`AssetPicker`): skip `-sources`/`-dev`/`-javadoc` and other loaders; exact MC version > `1.21.x` > `1.21` > no version; tag/title used when file names have none.
+- 2026-11-27 — `VersionFile.sha256` added — GitHub asset `digest` is `sha256:<hex>`; download check will hash SHA-256 for GitHub files.
 
 ## Conventions
 - Commits: `type: summary` — `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `session`.
@@ -88,6 +92,8 @@ Apple-inspired, dark blue. Inter font, 12 px card radius, 200 ms ease-out.
 - Lunar Client also writes into `.minecraft` (`.lunar-instance.lock`) — it isn't a vanilla profile; ignore.
 - Launcher paths in the spec are unverified — verify each before relying on it.
 - Modrinth API: 300 req/min per IP, `X-Ratelimit-Reset` = seconds. `/version_files*` answers a map keyed by the input hash; unknown hashes are just missing. `GET /project/{id}/version` takes `loaders`/`game_versions` as JSON-array strings.
+- GitHub API (docs 2026-11-27): rate limit = 403 or 429 with `x-ratelimit-remaining: 0` (`x-ratelimit-reset` is epoch seconds) or `retry-after` (secondary). A 304 is free only when authenticated. Asset `digest` may be null on old releases. API version header `2026-03-10`.
+- `AssetPicker` reads MC versions from names; a mod *version* like `1.20.3` in a tag can be misread as an MC version. Known-mods list can override later.
 - Fabric **loader** ≠ Fabric **API**. API is a normal mod; the loader lives in the launcher's instance file (`mmc-pack.json`, Modrinth profile, `minecraftinstance.json`, vanilla `versions/`).
 - Check *installed* mods' `depends.fabricloader` ranges too — one may cap the loader.
 - Windows paths: never hardcode `C:\Users\...`; use `%APPDATA%`/`user.home`.

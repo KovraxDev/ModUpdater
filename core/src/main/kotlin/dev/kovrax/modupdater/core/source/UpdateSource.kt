@@ -43,9 +43,10 @@ data class VersionFile(
     val fileName: String,
     val sizeBytes: Long,
     val primary: Boolean,
-    /** Lowercase hex. Null when the source doesn't publish it (GitHub). */
+    /** Lowercase hex. Null when the source doesn't publish it. Modrinth sends SHA-1/512, GitHub SHA-256. */
     val sha1: String?,
     val sha512: String?,
+    val sha256: String? = null,
 )
 
 enum class DependencyType { REQUIRED, OPTIONAL, INCOMPATIBLE, EMBEDDED }
