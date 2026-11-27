@@ -24,6 +24,11 @@ dependencies {
     testImplementation(libs.ktor.client.mock)
 }
 
+// One source of truth: the repo-root list (fetched at launch) is also bundled as the offline fallback.
+tasks.processResources {
+    from(rootProject.file("known-mods.json"))
+}
+
 tasks.test {
     useJUnitPlatform()
 }

@@ -3,12 +3,13 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] Known-mods list `known-mods.json` with first 10 Skyblock mods
-
-## Next
 - [ ] CLI command: scan an instance and print current vs latest
 
+## Next
+- [ ] Theme (`Theme.kt`, palette, Inter font)
+
 ## Done
+- [x] Known-mods list `known-mods.json` (10 Skyblock mods) + `KnownModsList` loader, bundled fallback (`core/identify/`)
 - [x] `ModIdentifier` pipeline: known list → Modrinth hash (batched) → GitHub link → user link → Unknown (`core/identify/`)
 - [x] GitHub source: latest release + correct jar asset, ETag + freshness cache (`core/source/`)
 - [x] Modrinth source: hash lookup + latest version by MC version/loader/channel (`core/source/`)
@@ -29,7 +30,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [x] Modrinth source: hash lookup + latest version by MC version/loader/channel
 - [x] GitHub source: latest release + correct jar asset, with caching
 - [x] `ModIdentifier` pipeline (metadata → known list → Modrinth → GitHub → Unknown)
-- [ ] Known-mods list `known-mods.json` with first 10 Skyblock mods
+- [x] Known-mods list `known-mods.json` with first 10 Skyblock mods
 - [ ] CLI command: scan an instance and print current vs latest
 
 ### v0.2 — App
@@ -67,12 +68,16 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 ### v3 — Fabric mod (in-game button, staged updates applied on next launch)
 
 ## Blocked / open questions
-- [ ] ~~Is MC 26.2 out?~~ Yes (Fabric loader 0.20.1 seen 2026-11-27). Which versions do the main Skyblock mods support?
+- [ ] ~~Is MC 26.2 out?~~ Yes (Fabric loader 0.20.1 seen 2026-11-27). Which versions do the main Skyblock mods support? → checked 2026-11-27: all 10 on the list have 26.2 builds except Firmament (newest 26.1.2); SkyOcean, SkyBlock PV, SBO, Odin, Catharsis, SkyblockAddons already on 26.3.
 - [ ] Lunar / Feather — can external mods be swapped? In or out of scope?
 - [x] Project name + GitHub repo name → repo `KovraxDev/ModUpdater`, app name "Skyblock Mod Updater"
 - [ ] CurseForge: apply for an API key or stay check-only?
 
 ## Backlog (ideas and bugs not being worked on)
+- Known list: fetch `known-mods.json` from the repo at launch (cache + fall back to `KnownModsList.bundled()`)
+- Known list: add CurseForge ids (Modrinth API doesn't give them; CurseForge API needs a key)
+- Known list: maybe add Modern Warp Menu, PackCore, Hypixel Mod API, more mods
+- SkyHanni: GitHub has 9.5.0 but Modrinth's newest *release* is 9.0.0 — check how they mark versions there
 - User links: save/load store (JSON in app data) — `UserLinks` is only an interface so far
 - GitHub: only the newest 30 releases are checked — page further if a mod spams releases for other MC versions
 - GitHub: download verify must hash SHA-256 (asset `digest`); `Hashing` only does SHA-1/512 today
@@ -89,6 +94,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 
 ## Session log
 Newest at the top. One line each: date — what got done — context used.
+- 2026-11-27 — `known-mods.json` (10 mods, ids read from real jars) + `KnownModsList` loader, bundled via processResources; 78 tests — ~90k
 - 2026-11-27 — Modrinth source (hash lookup, latest by channel), GitHub source (jar picking, ETag + freshness cache), `ModIdentifier` pipeline; 73 tests — ~95k
 - 2026-11-27 — First commit of planning files; Gradle multi-module setup (`core`, `app`), build + 1 test passing; GitHub Actions CI green; `ModReader` + hashing; `InstanceScanner` for all 6 launchers (34 tests total) — ~125k
 - 2026-11-27 — Planning: spec doc, BRAIN/PROGRESS/CLAUDE files, flow charts — n/a

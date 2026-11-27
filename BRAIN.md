@@ -65,6 +65,8 @@ Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
 - 2026-11-27 — `ModIdentifier` hashes *every* jar in one Modrinth call before the steps (known mods too) — one request per folder, and the hash match gives the exact installed version.
 - 2026-11-27 — Identification keeps every source it found (`ModSources` github/modrinth/curseforge), plus `IdentifiedBy` for the step that hit — the updater applies the GitHub → Modrinth → CurseForge order later.
 - 2026-11-27 — GitHub link step reads `contact.sources`, then `homepage`, then `issues` — many mods only set one of them.
+- 2026-11-27 — `known-mods.json` format: `{schema, mods:[{modId, name, github, modrinth, curseforge}]}`; `modrinth` is the project **id** (slugs change); `github` only set when that repo's Releases carry the jar. Loaded by `KnownModsList` (lenient, bad entries skipped as problems, newer schema = Failed).
+- 2026-11-27 — Repo-root `known-mods.json` is copied into core's resources by `processResources` — one file, bundled as the offline fallback.
 - 2026-11-27 — Known list and user links are `fun interface`s (`KnownMods`, `UserLinks`) — loading/saving comes in later tasks; tests use plain maps.
 
 ## Conventions
@@ -101,6 +103,8 @@ Apple-inspired, dark blue. Inter font, 12 px card radius, 200 ms ease-out.
 - Fabric **loader** ≠ Fabric **API**. API is a normal mod; the loader lives in the launcher's instance file (`mmc-pack.json`, Modrinth profile, `minecraftinstance.json`, vanilla `versions/`).
 - Check *installed* mods' `depends.fabricloader` ranges too — one may cap the loader.
 - Windows paths: never hardcode `C:\Users\...`; use `%APPDATA%`/`user.home`.
+
+- Skyblock mods without GitHub release jars (Modrinth only): SkyBlock PV, SkyOcean, Catharsis (meowdding), Aaron's Mod, SkyblockAddons-unofficial. Odin's jar name has no MC version.
 
 ## Glossary
 - **Instance** — one launcher profile with its own `mods` folder.

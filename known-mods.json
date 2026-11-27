@@ -1,0 +1,19 @@
+{
+  // Mods the updater knows by their fabric.mod.json id. Fetched at launch; a copy ships inside the app.
+  // github: "owner/repo" — only set when the repo's GitHub Releases carry the jar.
+  // modrinth: project id (stable; slugs can change). curseforge: numeric project id.
+  // Checked 2026-11-27 against the Modrinth API and each repo's releases.
+  "schema": 1,
+  "mods": [
+    { "modId": "skyblocker", "name": "Skyblocker", "github": "SkyblockerMod/Skyblocker", "modrinth": "y6DuFGwJ" },
+    { "modId": "skyhanni", "name": "SkyHanni", "github": "SkyHanniStudios/SkyHanni", "modrinth": "byNkmv5G" },
+    { "modId": "skyblockpv", "name": "SkyBlock Profile Viewer", "modrinth": "8yqXwFLl" },
+    { "modId": "skyocean", "name": "SkyOcean", "modrinth": "dIczrQAR" },
+    { "modId": "firmament", "name": "Firmament", "github": "nea89o/Firmament", "modrinth": "IJNUBZ2a" },
+    { "modId": "sbo", "name": "SkyBlock Overhaul (SBO)", "github": "SkyblockOverhaul/SBO-Kotlin", "modrinth": "9lBqVbQF" },
+    { "modId": "odin", "name": "Odin", "github": "odtheking/Odin", "modrinth": "jJJLywXp" },
+    { "modId": "aaron-mod", "name": "Aaron's Mod", "modrinth": "axe0DxiW" },
+    { "modId": "catharsis", "name": "Catharsis", "modrinth": "fc4wBpRx" },
+    { "modId": "skyblockaddons", "name": "SkyblockAddons (unofficial)", "modrinth": "F35D4vTL" }
+  ]
+}
