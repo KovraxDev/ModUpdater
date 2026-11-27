@@ -228,4 +228,42 @@ class ModListModelTest {
         m.dismissRun()
         assertEquals(UpdateRun.None, m.run)
     }
+
+    @Test
+    fun `roll back undoes the last snapshot, then rechecks and looks up the next backup`() = runTest {
+        val inst = instance("A")
+        var backups = listOf(
+            dev.kovrax.modupdater.core.backup.Snapshot(
+                Path("/b/1"),
+                dev.kovrax.modupdater.core.backup.SnapshotManifest(createdAt = "2026-11-27T12:00:00Z", modsDir = "/mods", originals = emptyList()),
+            ),
+        )
+        var checks = 0
+        val m = ModListModel(
+            this,
+            check = { i, _ -> checks++; result(i, emptyList()) },
+            io = StandardTestDispatcher(testScheduler),
+            latestBackup = { backups.firstOrNull() },
+            rollback = { snap ->
+                assertEquals(Path("/b/1"), snap.dir)
+                backups = emptyList()
+                dev.kovrax.modupdater.core.backup.BackupResult.Ok(
+                    dev.kovrax.modupdater.core.backup.RollbackReport(listOf("a.jar"), listOf("a2.jar"), emptyList()),
+                )
+            },
+        )
+        m.show(inst); advanceUntilIdle()
+        assertEquals(Path("/b/1"), m.lastBackup?.dir)
+
+        m.rollBack()
+        assertEquals(UpdateRun.RollingBack, m.run)
+        m.show(instance("B"))
+        assertIs<ModListState.Loaded>(m.state, "no switching mid-rollback")
+        assertEquals(UpdateRun.RollingBack, m.run)
+        advanceUntilIdle()
+
+        assertEquals(listOf("a.jar"), assertIs<UpdateRun.RolledBack>(m.run).report.restored)
+        assertEquals(null, m.lastBackup)
+        assertEquals(2, checks)
+    }
 }

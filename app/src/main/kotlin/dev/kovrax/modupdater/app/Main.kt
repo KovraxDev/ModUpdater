@@ -36,8 +36,11 @@ import dev.kovrax.modupdater.app.mods.ChannelSwitch
 import dev.kovrax.modupdater.app.mods.ModList
 import dev.kovrax.modupdater.app.mods.ModListModel
 import dev.kovrax.modupdater.app.mods.ModListState
+import dev.kovrax.modupdater.app.mods.PendingConfirm
 import dev.kovrax.modupdater.app.mods.UpdatePanel
 import dev.kovrax.modupdater.app.mods.UpdateRun
+import dev.kovrax.modupdater.core.backup.BackupManager
+import dev.kovrax.modupdater.core.backup.Snapshot
 import dev.kovrax.modupdater.core.update.Updater
 import dev.kovrax.modupdater.app.mods.countsLine
 import dev.kovrax.modupdater.core.AppInfo
@@ -57,11 +60,14 @@ fun main() = application {
         val model = remember { InstancesModel(scope, scan = { InstanceScanner.forThisMachine().scan() }) }
         val mods = remember {
             val checker = InstanceChecker.create(githubToken = System.getenv("GITHUB_TOKEN")?.takeIf { it.isNotBlank() })
-            val updater = Updater()
+            val backups = BackupManager()
+            val updater = Updater(backups)
             ModListModel(
                 scope,
                 check = { instance, channels -> checker.check(instance, channels) },
                 update = { instance, updates, onProgress -> updater.apply(instance.modsDir, updates, onProgress) },
+                latestBackup = { backups.latest(it.modsDir) },
+                rollback = backups::rollback,
             )
         }
         LaunchedEffect(Unit) { model.refresh() }
@@ -69,9 +75,9 @@ fun main() = application {
         AppTheme {
             MainScreen(
                 model.state, model.selected, mods.state,
-                onSelect = { if (mods.run !is UpdateRun.Running) model.select(it) }, onRefresh = model::refresh, onCheckAgain = mods::refresh,
+                onSelect = { if (!mods.run.busy) model.select(it) }, onRefresh = model::refresh, onCheckAgain = mods::refresh,
                 channels = mods.channels, onDefaultChannel = mods::setDefaultChannel, onModChannel = mods::setModChannel,
-                updateRun = mods.run, onUpdateAll = mods::updateAll, onDismissRun = mods::dismissRun,
+                update = UpdateUi(mods.run, mods.lastBackup, mods::updateAll, mods::rollBack, mods::dismissRun),
             )
         }
     }
@@ -88,10 +94,7 @@ internal fun MainScreen(
     channels: ChannelChoice = ChannelChoice.STABLE,
     onDefaultChannel: (Channel) -> Unit = {},
     onModChannel: (String, Channel?) -> Unit = { _, _ -> },
-    updateRun: UpdateRun = UpdateRun.None,
-    onUpdateAll: () -> Unit = {},
-    onDismissRun: () -> Unit = {},
-    startConfirming: Boolean = false,
+    update: UpdateUi = UpdateUi(),
 ) {
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Row {
@@ -99,14 +102,23 @@ internal fun MainScreen(
             Box(Modifier.weight(1f).fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 28.dp)) {
                 if (selected != null) {
                     InstanceDetail(
-                        selected, modState, onCheckAgain, channels, onDefaultChannel, onModChannel,
-                        updateRun, onUpdateAll, onDismissRun, startConfirming,
+                        selected, modState, onCheckAgain, channels, onDefaultChannel, onModChannel, update,
                     )
                 } else NothingSelected(state)
             }
         }
     }
 }
+
+/** Update / rollback state and actions for the selected instance. [startConfirm] is for previews. */
+internal data class UpdateUi(
+    val run: UpdateRun = UpdateRun.None,
+    val lastBackup: Snapshot? = null,
+    val onUpdateAll: () -> Unit = {},
+    val onRollBack: () -> Unit = {},
+    val onDismissRun: () -> Unit = {},
+    val startConfirm: PendingConfirm? = null,
+)
 
 /** Header for the selected instance, then its mods. */
 @Composable
@@ -117,12 +129,13 @@ private fun InstanceDetail(
     channels: ChannelChoice,
     onDefaultChannel: (Channel) -> Unit,
     onModChannel: (String, Channel?) -> Unit,
-    updateRun: UpdateRun,
-    onUpdateAll: () -> Unit,
-    onDismissRun: () -> Unit,
-    startConfirming: Boolean,
+    update: UpdateUi,
 ) {
-    var confirming by remember(instance.gameDir) { mutableStateOf(startConfirming) }
+    var confirm by remember(instance.gameDir) { mutableStateOf(update.startConfirm) }
+    fun ask(what: PendingConfirm) {
+        update.onDismissRun()
+        confirm = what
+    }
     val updateCount = (modState as? ModListState.Loaded)?.updates?.size ?: 0
     Column {
         Row(verticalAlignment = Alignment.Top) {
@@ -139,22 +152,34 @@ private fun InstanceDetail(
             }
             if (instance.isSupported) {
                 val busy = modState is ModListState.Loading || (modState as? ModListState.Loaded)?.refreshing == true ||
-                    updateRun is UpdateRun.Running
+                    update.run.busy
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ChannelSwitch(channels.default, onDefaultChannel, enabled = !busy)
                     TextButton(onClick = onCheckAgain, enabled = !busy) { Text("Check again") }
+                    if (update.lastBackup != null) {
+                        TextButton(onClick = { ask(PendingConfirm.ROLLBACK) }, enabled = !busy && confirm == null) { Text("Roll back") }
+                    }
                     if (updateCount > 0) {
-                        Button(onClick = { onDismissRun(); confirming = true }, enabled = !busy && !confirming) { Text("Update all ($updateCount)") }
+                        Button(onClick = { ask(PendingConfirm.UPDATE) }, enabled = !busy && confirm == null) { Text("Update all ($updateCount)") }
                     }
                 }
             }
         }
         Spacer(Modifier.height(20.dp))
         UpdatePanel(
-            updateRun, confirming && updateCount > 0, updateCount,
-            onConfirm = { confirming = false; onUpdateAll() },
-            onCancel = { confirming = false },
-            onDismiss = onDismissRun,
+            update.run, confirm, updateCount, update.lastBackup,
+            onConfirm = {
+                val what = confirm
+                confirm = null
+                when (what) {
+                    PendingConfirm.UPDATE -> update.onUpdateAll()
+                    PendingConfirm.ROLLBACK -> update.onRollBack()
+                    null -> Unit
+                }
+            },
+            onCancel = { confirm = null },
+            onDismiss = update.onDismissRun,
+            onRollBack = { ask(PendingConfirm.ROLLBACK) },
             modifier = Modifier.padding(bottom = 12.dp),
         )
         ModList(modState, defaultChannel = channels.default, onModChannel = onModChannel)

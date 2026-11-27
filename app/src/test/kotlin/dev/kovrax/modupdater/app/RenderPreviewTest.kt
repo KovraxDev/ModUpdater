@@ -10,6 +10,11 @@ import dev.kovrax.modupdater.app.mods.IconCache
 import dev.kovrax.modupdater.app.mods.ModListState
 import dev.kovrax.modupdater.app.mods.ModRow
 import dev.kovrax.modupdater.app.mods.UpdateRun
+import dev.kovrax.modupdater.app.mods.PendingConfirm
+import dev.kovrax.modupdater.core.backup.BackedUpFile
+import dev.kovrax.modupdater.core.backup.RollbackReport
+import dev.kovrax.modupdater.core.backup.Snapshot
+import dev.kovrax.modupdater.core.backup.SnapshotManifest
 import dev.kovrax.modupdater.core.check.ModCheck
 import dev.kovrax.modupdater.core.update.ModUpdateOutcome
 import dev.kovrax.modupdater.core.update.ModUpdateResult
@@ -159,9 +164,9 @@ class RenderPreviewTest {
             unreadable = 0,
             updates = plan,
         )
-        render("update-confirm") { MainScreen(instances, sample[1], mods, {}, {}, {}, startConfirming = true) }
+        render("update-confirm") { MainScreen(instances, sample[1], mods, {}, {}, {}, update = UpdateUi(startConfirm = PendingConfirm.UPDATE)) }
         render("update-running") {
-            MainScreen(instances, sample[1], mods, {}, {}, {}, updateRun = UpdateRun.Running(UpdateProgress(UpdateStage.DOWNLOAD, 2, 3), 3))
+            MainScreen(instances, sample[1], mods, {}, {}, {}, update = UpdateUi(UpdateRun.Running(UpdateProgress(UpdateStage.DOWNLOAD, 2, 3), 3)))
         }
         val report = UpdateReport(
             null,
@@ -171,6 +176,19 @@ class RenderPreviewTest {
                 ModUpdateResult(plan[2], ModUpdateOutcome.Failed(UpdateStage.VERIFY, "SHA-256 doesn't match")),
             ),
         )
-        render("update-done") { MainScreen(instances, sample[1], mods, {}, {}, {}, updateRun = UpdateRun.Done(report)) }
+        val snap = Snapshot(
+            Path("/game/mods-backup/2026-11-27_14-03-05"),
+            SnapshotManifest(createdAt = "2026-11-27T14:03:05Z", modsDir = "/game/mods", originals = List(2) { BackedUpFile("old$it.jar", "x", 1) }),
+        )
+        render("update-done") { MainScreen(instances, sample[1], mods, {}, {}, {}, update = UpdateUi(UpdateRun.Done(report), snap)) }
+        render("rollback-confirm") {
+            MainScreen(instances, sample[1], mods, {}, {}, {}, update = UpdateUi(lastBackup = snap, startConfirm = PendingConfirm.ROLLBACK))
+        }
+        render("rollback-done") {
+            MainScreen(
+                instances, sample[1], mods, {}, {}, {},
+                update = UpdateUi(UpdateRun.RolledBack(RollbackReport(listOf("a.jar", "b.jar"), listOf("a2.jar"), listOf("b2.jar changed since the update; left in place")))),
+            )
+        }
     }
 }

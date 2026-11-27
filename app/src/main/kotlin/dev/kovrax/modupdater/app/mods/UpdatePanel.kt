@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -16,33 +17,60 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.kovrax.modupdater.app.AppTheme
 import dev.kovrax.modupdater.app.Design
+import dev.kovrax.modupdater.core.backup.RollbackReport
+import dev.kovrax.modupdater.core.backup.Snapshot
 import dev.kovrax.modupdater.core.update.ModUpdateOutcome
 import dev.kovrax.modupdater.core.update.UpdateProgress
 import dev.kovrax.modupdater.core.update.UpdateReport
 import dev.kovrax.modupdater.core.update.UpdateStage
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** Which question the panel is asking before something changes `mods/`. */
+enum class PendingConfirm { UPDATE, ROLLBACK }
 
 /**
- * Inline card above the mod list for "Update all": confirm → progress → result. Inline instead of
- * a dialog window so nothing pops up over the game (BRAIN.md: no focus stealing).
+ * Inline card above the mod list: confirm → progress → summary, for "Update all" and
+ * "Roll back last update". Inline instead of a dialog window so nothing pops up over the game.
  */
 @Composable
 fun UpdatePanel(
     run: UpdateRun,
-    confirming: Boolean,
+    confirm: PendingConfirm?,
     updateCount: Int,
+    lastBackup: Snapshot?,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
     onDismiss: () -> Unit,
+    onRollBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val content: (@Composable () -> Unit)? = when {
-        run is UpdateRun.Running -> { { Running(run) } }
-        run is UpdateRun.Done -> { { Result(run.report, onDismiss) } }
-        run is UpdateRun.Failed -> { { Message("Update failed: ${run.message}", AppTheme.colors.bad, onDismiss) } }
-        confirming -> { { Confirm(updateCount, onConfirm, onCancel) } }
+        run is UpdateRun.Running -> { { Running(progressText(run.progress), run.progress) } }
+        run == UpdateRun.RollingBack -> { { Running("Rolling back…", null) } }
+        run is UpdateRun.Done -> { { UpdateSummary(run.report, lastBackup != null, onDismiss, onRollBack) } }
+        run is UpdateRun.RolledBack -> { { RollbackSummary(run.report, onDismiss) } }
+        run is UpdateRun.Failed -> { { Message(run.message, AppTheme.colors.bad, onDismiss) } }
+        confirm == PendingConfirm.UPDATE && updateCount > 0 -> { {
+            Confirm(
+                if (updateCount == 1) "Update 1 mod?" else "Update $updateCount mods?",
+                "Close Minecraft first. Old jars are backed up to mods-backup and can be rolled back.",
+                "Update", onConfirm, onCancel,
+            )
+        } }
+        confirm == PendingConfirm.ROLLBACK && lastBackup != null -> { {
+            val n = lastBackup.manifest.originals.size
+            Confirm(
+                "Roll back the update from ${lastBackup.timeText()}?",
+                "Puts back ${if (n == 1) "1 old jar" else "$n old jars"} and removes the ones that update added. Close Minecraft first.",
+                "Roll back", onConfirm, onCancel,
+            )
+        } }
         else -> null
     }
     if (content != null) {
@@ -52,20 +80,20 @@ fun UpdatePanel(
     }
 }
 
+private val SnapshotTime = DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(ZoneId.systemDefault())
+
+fun Snapshot.timeText(): String = SnapshotTime.format(createdAt)
+
 @Composable
-private fun Confirm(count: Int, onConfirm: () -> Unit, onCancel: () -> Unit) {
+private fun Confirm(title: String, detail: String, action: String, onConfirm: () -> Unit, onCancel: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(if (count == 1) "Update 1 mod?" else "Update $count mods?", style = MaterialTheme.typography.titleSmall)
-            Text(
-                "Close Minecraft first. Old jars are backed up to mods-backup and can be rolled back.",
-                style = MaterialTheme.typography.bodySmall,
-                color = AppTheme.colors.textSecondary,
-            )
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = AppTheme.colors.textSecondary)
         }
         TextButton(onClick = onCancel) { Text("Cancel") }
-        Spacer(Modifier.padding(4.dp))
-        Button(onClick = onConfirm) { Text("Update") }
+        Spacer(Modifier.width(8.dp))
+        Button(onClick = onConfirm) { Text(action) }
     }
 }
 
@@ -77,9 +105,8 @@ fun progressText(p: UpdateProgress?): String = when (p?.stage) {
 }
 
 @Composable
-private fun Running(run: UpdateRun.Running) {
-    val p = run.progress
-    Text(progressText(p), style = MaterialTheme.typography.titleSmall)
+private fun Running(text: String, p: UpdateProgress?) {
+    Text(text, style = MaterialTheme.typography.titleSmall)
     Spacer(Modifier.height(10.dp))
     if (p == null || p.total == 0) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -96,8 +123,15 @@ fun UpdateReport.summaryLine(): String {
     return if (bad == 0) first else "$first · $bad failed"
 }
 
+/** "Restored 3 jars · removed 3" plus a note when something was left alone. */
+fun RollbackReport.summaryLine(): String {
+    val r = restored.size
+    val first = (if (r == 1) "Restored 1 jar" else "Restored $r jars") + " · removed ${removed.size}"
+    return if (complete) first else "$first · ${problems.size} left alone"
+}
+
 @Composable
-private fun Result(report: UpdateReport, onDismiss: () -> Unit) {
+private fun UpdateSummary(report: UpdateReport, canRollBack: Boolean, onDismiss: () -> Unit, onRollBack: () -> Unit) {
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -105,27 +139,51 @@ private fun Result(report: UpdateReport, onDismiss: () -> Unit) {
                 style = MaterialTheme.typography.titleSmall,
                 color = if (report.failed.isEmpty()) AppTheme.colors.good else AppTheme.colors.warn,
             )
-            report.failed.take(MaxFailuresShown).forEach { r ->
-                val f = r.outcome as ModUpdateOutcome.Failed
-                Text(
-                    "${r.update.name}: ${f.reason}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AppTheme.colors.textSecondary,
-                )
+            val lines = report.updated.map { r ->
+                "${r.update.name}  ${r.update.check.currentVersion} → ${r.update.target.versionNumber}" to AppTheme.colors.textSecondary
+            } + report.failed.map { r ->
+                "${r.update.name}: ${(r.outcome as ModUpdateOutcome.Failed).reason}" to AppTheme.colors.bad
+            } + report.problems.map { it to AppTheme.colors.warn }
+            Lines(lines)
+            if (report.updated.isNotEmpty()) {
+                Text("You can start Minecraft again.", style = MaterialTheme.typography.bodySmall, color = AppTheme.colors.textSecondary)
             }
-            if (report.failed.size > MaxFailuresShown) {
-                Text("and ${report.failed.size - MaxFailuresShown} more", style = MaterialTheme.typography.bodySmall, color = AppTheme.colors.textSecondary)
-            }
-            report.problems.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = AppTheme.colors.warn) }
+        }
+        if (canRollBack && report.updated.isNotEmpty()) TextButton(onClick = onRollBack) { Text("Roll back") }
+        TextButton(onClick = onDismiss) { Text("OK") }
+    }
+}
+
+@Composable
+private fun RollbackSummary(report: RollbackReport, onDismiss: () -> Unit) {
+    Row(verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                report.summaryLine(),
+                style = MaterialTheme.typography.titleSmall,
+                color = if (report.complete) AppTheme.colors.good else AppTheme.colors.warn,
+            )
+            Lines(report.problems.map { it to AppTheme.colors.warn })
         }
         TextButton(onClick = onDismiss) { Text("OK") }
     }
 }
 
-private const val MaxFailuresShown = 5
+/** Up to [MaxLines] small lines, then "and N more". */
+@Composable
+private fun Lines(lines: List<Pair<String, Color>>) {
+    lines.take(MaxLines).forEach { (text, color) ->
+        Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (lines.size > MaxLines) {
+        Text("and ${lines.size - MaxLines} more", style = MaterialTheme.typography.bodySmall, color = AppTheme.colors.textSecondary)
+    }
+}
+
+private const val MaxLines = 8
 
 @Composable
-private fun Message(text: String, color: androidx.compose.ui.graphics.Color, onDismiss: () -> Unit) {
+private fun Message(text: String, color: Color, onDismiss: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.titleSmall, color = color, modifier = Modifier.weight(1f))
         TextButton(onClick = onDismiss) { Text("OK") }

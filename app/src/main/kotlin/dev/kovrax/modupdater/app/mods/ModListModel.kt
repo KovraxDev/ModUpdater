@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.kovrax.modupdater.app.instances.isSupported
+import dev.kovrax.modupdater.core.backup.BackupResult
+import dev.kovrax.modupdater.core.backup.RollbackReport
+import dev.kovrax.modupdater.core.backup.Snapshot
 import dev.kovrax.modupdater.core.check.ChannelChoice
 import dev.kovrax.modupdater.core.check.CheckStatus
 import dev.kovrax.modupdater.core.check.InstanceCheckResult
@@ -111,9 +114,16 @@ class ModListModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val update: suspend (Instance, List<PlannedUpdate>, (UpdateProgress) -> Unit) -> UpdateReport =
         { _, _, _ -> error("updating not wired") },
+    /** Newest snapshot of this instance that hasn't been rolled back. Runs on [io]. */
+    private val latestBackup: (Instance) -> Snapshot? = { null },
+    private val rollback: (Snapshot) -> BackupResult<RollbackReport> = { error("rollback not wired") },
 ) {
-    /** The running or last "Update all" for the shown instance. */
+    /** The running or last update / rollback for the shown instance. */
     var run: UpdateRun by mutableStateOf(UpdateRun.None)
+        private set
+
+    /** What "Roll back last update" would undo for the shown instance; null = nothing to undo. */
+    var lastBackup: Snapshot? by mutableStateOf(null)
         private set
 
     var state: ModListState by mutableStateOf(ModListState.Idle)
@@ -128,10 +138,34 @@ class ModListModel(
     private var shownFor: Path? = null
     private var job: Job? = null
 
+    private var backupJob: Job? = null
+
+    private fun loadBackup(instance: Instance?) {
+        backupJob?.cancel()
+        if (instance == null || !instance.isSupported) {
+            lastBackup = null
+            return
+        }
+        backupJob = scope.launch {
+            val found = try {
+                withContext(io) { latestBackup(instance) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (current?.gameDir == instance.gameDir) lastBackup = found
+        }
+    }
+
     fun show(instance: Instance?, force: Boolean = false) {
-        if (run is UpdateRun.Running) return
+        if (run.busy) return
         job?.cancel()
-        if (instance?.gameDir != current?.gameDir) run = UpdateRun.None
+        if (instance?.gameDir != current?.gameDir) {
+            run = UpdateRun.None
+            lastBackup = null
+            loadBackup(instance)
+        }
         current = instance
         if (instance == null || !instance.isSupported) shownFor = null
         if (instance == null) {
@@ -172,7 +206,7 @@ class ModListModel(
     fun updateAll() {
         val instance = current ?: return
         val loaded = state as? ModListState.Loaded ?: return
-        if (run is UpdateRun.Running || loaded.refreshing || loaded.updates.isEmpty()) return
+        if (run.busy || loaded.refreshing || loaded.updates.isEmpty()) return
         val updates = loaded.updates
         run = UpdateRun.Running(null, updates.size)
         job = scope.launch {
@@ -183,14 +217,41 @@ class ModListModel(
             } catch (e: Exception) {
                 UpdateRun.Failed(e.message ?: e::class.simpleName ?: "Update failed")
             }
-            cache.keys.removeAll { it.first == instance.gameDir }
-            job = null // don't let show() cancel this coroutine
-            show(instance, force = true)
+            afterChange(instance)
         }
     }
 
+    /** Undoes [lastBackup]: removes the jars it added and puts the old ones back, then checks again. */
+    fun rollBack() {
+        val instance = current ?: return
+        val snapshot = lastBackup ?: return
+        if (run.busy) return
+        run = UpdateRun.RollingBack
+        job = scope.launch {
+            run = try {
+                when (val r = withContext(io) { rollback(snapshot) }) {
+                    is BackupResult.Ok -> UpdateRun.RolledBack(r.value)
+                    is BackupResult.Failed -> UpdateRun.Failed("Roll back failed: ${r.reason}")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                UpdateRun.Failed("Roll back failed: ${e.message ?: e::class.simpleName}")
+            }
+            afterChange(instance)
+        }
+    }
+
+    /** `mods/` changed: forget cached checks, find the new last backup, check again. */
+    private fun afterChange(instance: Instance) {
+        cache.keys.removeAll { it.first == instance.gameDir }
+        job = null // don't let show() cancel the coroutine calling this
+        loadBackup(instance)
+        show(instance, force = true)
+    }
+
     fun dismissRun() {
-        if (run !is UpdateRun.Running) run = UpdateRun.None
+        if (!run.busy) run = UpdateRun.None
     }
 
     fun setDefaultChannel(channel: Channel) = choose(channels.copy(default = channel))
@@ -199,16 +260,22 @@ class ModListModel(
     fun setModChannel(modId: String, channel: Channel?) = choose(channels.withOverride(modId, channel))
 
     private fun choose(choice: ChannelChoice) {
-        if (choice == channels || run is UpdateRun.Running) return
+        if (choice == channels || run.busy) return
         channels = choice
         show(current)
     }
 }
 
+/** An update or rollback of the shown instance: running, or its outcome until dismissed. */
 sealed interface UpdateRun {
     data object None : UpdateRun
     /** [progress] is null until the first step reports. */
     data class Running(val progress: UpdateProgress?, val total: Int) : UpdateRun
+    data object RollingBack : UpdateRun
     data class Done(val report: UpdateReport) : UpdateRun
+    data class RolledBack(val report: RollbackReport) : UpdateRun
     data class Failed(val message: String) : UpdateRun
+
+    /** True while `mods/` is being changed: nothing else may start. */
+    val busy: Boolean get() = this is Running || this == RollingBack
 }

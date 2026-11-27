@@ -3,12 +3,13 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] Summary screen + Roll back last update
+- [ ] Running game: detect Minecraft running for the instance, offer to close it, relaunch after (James's request 2026-11-27)
 
 ## Next
 - [ ] `ConflictChecker` (duplicates, MC version, deps, breaks)
 
 ## Done
+- [x] Summary + Roll back last update: inline summary (old → new, failures), header/summary "Roll back" with confirm, last snapshot found per instance (`app/mods/UpdatePanel.kt`, `ModListModel`)
 - [x] Update all: core `Updater` (download to `mods-backup/.download`, verify hash/size/mod id, snapshot, safe swap, prune) + inline confirm/progress/result card; **not yet run on a real instance** (`core/update/`, `app/mods/UpdatePanel.kt`)
 - [x] `BackupManager`: snapshot touched jars to `mods-backup/<time>/` + manifest, record added jars, safe rollback, prune keep-last-3 (`core/backup/`)
 - [x] Stable/Beta toggle: header switch + per-mod chip (Follow global / Always Stable / Always Beta); core `ChannelChoice`, one hash batch per channel (`core/check/`, `app/mods/ChannelControls.kt`)
@@ -47,7 +48,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [x] Stable/Beta toggle (global + per-mod)
 - [x] `BackupManager` + snapshots + keep-last-N
 - [x] Update all → download, verify hash, swap
-- [ ] Summary screen + Roll back last update
+- [x] Summary screen + Roll back last update
 
 ### v0.3 — Safety
 - [ ] `ConflictChecker` (duplicates, MC version, deps, breaks)
