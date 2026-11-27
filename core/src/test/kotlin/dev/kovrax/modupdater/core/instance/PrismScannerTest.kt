@@ -100,10 +100,13 @@ class PrismScannerTest {
     }
 
     @Test
-    fun `InstanceScanner combines launchers`() {
-        instance("p")
-        tmp.resolve(".minecraft").resolve("mods").createDirectories()
-        val launchers = InstanceScanner.forThisMachine(tmp).scan().instances.map { it.launcher }
-        assertEquals(listOf(Launcher.VANILLA, Launcher.PRISM), launchers)
+    fun `MultiMC uses the same layout with its own config file`() {
+        val mmc = tmp.resolve("MultiMC")
+        mmc.createDirectories()
+        mmc.resolve("multimc.cfg").writeText("InstanceDir=inst\n")
+        instance("m", instancesDir = mmc.resolve("inst"))
+        val i = InstanceScanner.multiMc(mmc).scan().instances.single()
+        assertEquals(Launcher.MULTIMC, i.launcher)
+        assertEquals(ModLoader.FABRIC, i.loader)
     }
 }

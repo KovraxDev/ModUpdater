@@ -51,6 +51,8 @@ Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
 - 2026-11-27 — `ModReader` returns `ModReadResult` (Success / NotFabricMod / Failed) per jar — one broken jar must not stop a scan.
 - 2026-11-27 — One `LauncherScanner` per launcher, combined by `InstanceScanner`; scanners take their root path (tests use temp dirs) and return `ScanResult(instances, problems)`.
 - 2026-11-27 — Vanilla: one instance per game folder, not per profile — profiles share `.minecraft/mods`; version from the most recently used Fabric/Quilt profile there.
+- 2026-11-27 — Added `org.xerial:sqlite-jdbc` (~12 MB, all-platform natives) — Modrinth App keeps instance metadata only in SQLite `app.db`. We read a temp copy of the DB, never the app's own file.
+- 2026-11-27 — MultiMC isn't auto-scanned (portable, no default folder); `InstanceScanner.multiMc(root)` reuses `PrismScanner` for a user-added folder.
 - 2026-11-27 — App identity (name, version, User-Agent) lives in `core/AppInfo.kt` — shared by app and future mod.
 
 ## Conventions
@@ -77,6 +79,8 @@ Apple-inspired, dark blue. Inter font, 12 px card radius, 200 ms ease-out.
 - GitHub releases often have several jars → match MC version in the filename, skip `-sources`/`-dev`.
 - Prism instances may use `minecraft/` or `.minecraft/` — Prism uses `.minecraft/` if it exists, else `minecraft/`. We do the same.
 - **Verified paths (2026-11-27, real install):** vanilla + MS Store launcher → `%APPDATA%/.minecraft`, `launcher_profiles.json` (`lastVersionId`, `gameDir`, `lastUsed`), `versions/<id>/<id>.json` (`inheritsFrom`, lib `net.fabricmc:fabric-loader:<v>`). Prism → `%APPDATA%/PrismLauncher/instances/<dir>/` with `instance.cfg` (`name=`), `mmc-pack.json` (uids `net.minecraft`, `net.fabricmc.fabric-loader`); `InstanceDir` in `prismlauncher.cfg` can move the instances folder.
+- **Verified from source (2026-11-27, not on a real install):** Modrinth App → `%APPDATA%/ModrinthApp` (or `THESEUS_CONFIG_DIR`), `app.db`: new `instances`(path,name,applied_content_set_id) + `instance_content_sets`(game_version, loader, loader_version), legacy `profiles`(path,name,game_version,mod_loader,mod_loader_version); `settings.custom_dir` moves `profiles/`; instance = `profiles/<path>/`. ATLauncher → installer dir `%APPDATA%/ATLauncher`, `instances/<dir>/instance.json` (`id` = MC version, `launcher.name`, `launcher.loaderVersion.{type,version}`). CurseForge (no public source; from support docs + 3rd-party parsers) → `%USERPROFILE%/curseforge/minecraft/Instances/<dir>/minecraftinstance.json` (`name`, `gameVersion`, `baseModLoader{name "fabric-<v>-<mc>", forgeVersion, minecraftVersion}`, null for vanilla).
+- Modrinth App's schema changes often (big instance rework in mid-2026) — scanner handles both shapes; expect more changes.
 - Lunar Client also writes into `.minecraft` (`.lunar-instance.lock`) — it isn't a vanilla profile; ignore.
 - Launcher paths in the spec are unverified — verify each before relying on it.
 - Fabric **loader** ≠ Fabric **API**. API is a normal mod; the loader lives in the launcher's instance file (`mmc-pack.json`, Modrinth profile, `minecraftinstance.json`, vanilla `versions/`).

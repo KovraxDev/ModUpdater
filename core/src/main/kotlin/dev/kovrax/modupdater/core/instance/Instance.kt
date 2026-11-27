@@ -5,9 +5,28 @@ import java.nio.file.Path
 enum class Launcher(val displayName: String) {
     VANILLA("Minecraft Launcher"),
     PRISM("Prism Launcher"),
+    MULTIMC("MultiMC"),
+    MODRINTH("Modrinth App"),
+    CURSEFORGE("CurseForge"),
+    ATLAUNCHER("ATLauncher"),
 }
 
-enum class ModLoader { FABRIC, QUILT, FORGE, NEOFORGE, NONE, UNKNOWN }
+enum class ModLoader {
+    FABRIC, QUILT, FORGE, NEOFORGE, NONE, UNKNOWN;
+
+    companion object {
+        /** Loader names as launchers write them: "fabric", "Fabric", "neoforge", "vanilla"... */
+        fun fromName(name: String?): ModLoader = when (name?.trim()?.lowercase()) {
+            null, "" -> UNKNOWN
+            "fabric", "legacyfabric" -> FABRIC
+            "quilt" -> QUILT
+            "forge" -> FORGE
+            "neoforge" -> NEOFORGE
+            "vanilla", "none" -> NONE
+            else -> UNKNOWN
+        }
+    }
+}
 
 /** One launcher profile with its own game folder and `mods` folder. */
 data class Instance(

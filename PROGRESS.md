@@ -3,13 +3,14 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] `InstanceScanner`: Modrinth App, CurseForge App, MultiMC, ATLauncher (verify paths first)
+- [ ] Modrinth source: hash lookup + latest version by MC version/loader/channel
 
 ## Next
-- [ ] Modrinth source: hash lookup + latest version by MC version/loader/channel
+- [ ] GitHub source: latest release + correct jar asset, with caching
 - [ ] v0.1 core — see milestone below
 
 ## Done
+- [x] `InstanceScanner`: Modrinth App (SQLite), CurseForge, ATLauncher auto-found; MultiMC via added folder
 - [x] `InstanceScanner`: vanilla + Prism, paths verified on a real install (`core/instance/`)
 - [x] `ModReader`: read `fabric.mod.json` from a jar, compute SHA-1/SHA-512 (`core/mod/`)
 - [x] GitHub Actions: build + test on push, windows-latest (`.github/workflows/build.yml`)
@@ -22,7 +23,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [x] GitHub Actions build on push
 - [x] `ModReader`: read `fabric.mod.json` from a jar, compute hashes
 - [x] `InstanceScanner`: vanilla + Prism (verify paths first)
-- [ ] `InstanceScanner`: Modrinth App, CurseForge App, MultiMC, ATLauncher
+- [x] `InstanceScanner`: Modrinth App, CurseForge App, MultiMC, ATLauncher
 - [ ] Modrinth source: hash lookup + latest version by MC version/loader/channel
 - [ ] GitHub source: latest release + correct jar asset, with caching
 - [ ] `ModIdentifier` pipeline (metadata → known list → Modrinth → GitHub → Unknown)
@@ -73,9 +74,13 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - Install new mods from the known list (post-v1)
 - Show disabled mods (`*.jar.disabled`, Prism/Modrinth App) in the list — `ModReader.readFolder` skips them for now
 - Prism portable / Scoop installs aren't found by default — covered by manual "Add folder" for now
+- CurseForge custom modding folder (moved in app settings) isn't read — only the default path. Find where the app stores it
+- MultiMC has no default location — needs "Add folder" (v0.3) to be usable
+- `compose.material3` accessor is deprecated — switch `app` to the direct `org.jetbrains.compose.material3:material3` coordinate
+- Modrinth App: check whether it re-syncs/overwrites jars we swap (it tracks `instance_files` by SHA-1) before v0.2 "Update all"
 - Read nested jars (`META-INF/jars/`, jar-in-jar) for conflict checks in v0.3
 
 ## Session log
 Newest at the top. One line each: date — what got done — context used.
-- 2026-11-27 — First commit of planning files; Gradle multi-module setup (`core`, `app`), build + 1 test passing; GitHub Actions CI green; `ModReader` + hashing; `InstanceScanner` vanilla + Prism (15 tests) — ~85k
+- 2026-11-27 — First commit of planning files; Gradle multi-module setup (`core`, `app`), build + 1 test passing; GitHub Actions CI green; `ModReader` + hashing; `InstanceScanner` for all 6 launchers (34 tests total) — ~120k
 - 2026-11-27 — Planning: spec doc, BRAIN/PROGRESS/CLAUDE files, flow charts — n/a
