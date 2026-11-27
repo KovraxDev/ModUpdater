@@ -9,6 +9,16 @@ import dev.kovrax.modupdater.app.instances.instance
 import dev.kovrax.modupdater.app.mods.IconCache
 import dev.kovrax.modupdater.app.mods.ModListState
 import dev.kovrax.modupdater.app.mods.ModRow
+import dev.kovrax.modupdater.app.mods.UpdateRun
+import dev.kovrax.modupdater.core.check.ModCheck
+import dev.kovrax.modupdater.core.update.ModUpdateOutcome
+import dev.kovrax.modupdater.core.update.ModUpdateResult
+import dev.kovrax.modupdater.core.update.PlannedUpdate
+import dev.kovrax.modupdater.core.update.UpdateProgress
+import dev.kovrax.modupdater.core.update.UpdateReport
+import dev.kovrax.modupdater.core.update.UpdateStage
+import dev.kovrax.modupdater.app.mods.modFile
+import dev.kovrax.modupdater.app.mods.modVersion
 import dev.kovrax.modupdater.core.check.ChannelChoice
 import dev.kovrax.modupdater.core.check.CheckStatus
 import dev.kovrax.modupdater.core.instance.Launcher
@@ -132,5 +142,35 @@ class RenderPreviewTest {
         render("loading") { MainScreen(InstancesState.Loading, null, ModListState.Idle, {}, {}, {}) }
         render("empty") { MainScreen(InstancesState.Loaded(emptyList(), emptyList()), null, ModListState.Idle, {}, {}, {}) }
         render("failed") { MainScreen(InstancesState.Failed("Access denied"), null, ModListState.Idle, {}, {}, {}) }
+    }
+
+    @Test
+    fun `update all states`() {
+        fun planned(id: String, name: String) =
+            PlannedUpdate(ModCheck(modFile(id, name = name), CheckStatus.UPDATE_AVAILABLE), modVersion(SourceKind.MODRINTH, "2"))
+        val plan = listOf(planned("skyblocker", "Skyblocker"), planned("dynamicfps", "Dynamic FPS"), planned("skyhanni", "SkyHanni"))
+        val mods = ModListState.Loaded(
+            listOf(
+                row("Skyblocker", "mc26.1.2-0.24.7", "mc26.2-0.25.0", SourceKind.GITHUB, CheckStatus.UPDATE_AVAILABLE),
+                row("Dynamic FPS", "3.102.5", "3.103.0", SourceKind.MODRINTH, CheckStatus.UPDATE_AVAILABLE),
+                row("SkyHanni", "9.5.0", "9.6.0", SourceKind.GITHUB, CheckStatus.UPDATE_AVAILABLE),
+                row("Fabric API", "0.140.0+26.2", "0.140.0+26.2", SourceKind.MODRINTH, CheckStatus.UP_TO_DATE),
+            ),
+            unreadable = 0,
+            updates = plan,
+        )
+        render("update-confirm") { MainScreen(instances, sample[1], mods, {}, {}, {}, startConfirming = true) }
+        render("update-running") {
+            MainScreen(instances, sample[1], mods, {}, {}, {}, updateRun = UpdateRun.Running(UpdateProgress(UpdateStage.DOWNLOAD, 2, 3), 3))
+        }
+        val report = UpdateReport(
+            null,
+            listOf(
+                ModUpdateResult(plan[0], ModUpdateOutcome.Updated(Path("/mods/a.jar"))),
+                ModUpdateResult(plan[1], ModUpdateOutcome.Updated(Path("/mods/b.jar"))),
+                ModUpdateResult(plan[2], ModUpdateOutcome.Failed(UpdateStage.VERIFY, "SHA-256 doesn't match")),
+            ),
+        )
+        render("update-done") { MainScreen(instances, sample[1], mods, {}, {}, {}, updateRun = UpdateRun.Done(report)) }
     }
 }

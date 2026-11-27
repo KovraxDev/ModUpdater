@@ -20,6 +20,12 @@ import dev.kovrax.modupdater.core.source.Channel
 import dev.kovrax.modupdater.core.source.ModVersion
 import dev.kovrax.modupdater.core.source.ReleaseType
 import dev.kovrax.modupdater.core.source.SourceKind
+import dev.kovrax.modupdater.core.source.VersionFile
+import dev.kovrax.modupdater.core.update.ModUpdateOutcome
+import dev.kovrax.modupdater.core.update.ModUpdateResult
+import dev.kovrax.modupdater.core.update.UpdateProgress
+import dev.kovrax.modupdater.core.update.UpdateReport
+import dev.kovrax.modupdater.core.update.UpdateStage
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -183,5 +189,43 @@ class ModListModelTest {
             listOf(ChannelChoice.STABLE, ChannelChoice(Channel.BETA), ChannelChoice(Channel.BETA, mapOf("sky" to Channel.STABLE))),
             seen,
         )
+    }
+
+    @Test
+    fun `update all applies the plan, reports progress, then rechecks`() = runTest {
+        val inst = instance("A")
+        var updated = false
+        var checks = 0
+        val file = VersionFile("https://x/sky-2.jar", "sky-2.jar", 1, true, null, null)
+        val m = ModListModel(
+            this,
+            check = { i, _ ->
+                checks++
+                val c = if (updated) ModCheck(modFile("sky", "2"), CheckStatus.UP_TO_DATE)
+                else ModCheck(modFile("sky", "1"), CheckStatus.UPDATE_AVAILABLE, modVersion(SourceKind.MODRINTH, "2").copy(files = listOf(file)))
+                result(i, listOf(c to Identification.Unknown))
+            },
+            io = StandardTestDispatcher(testScheduler),
+            update = { _, plan, progress ->
+                assertEquals(listOf("sky"), plan.map { it.check.mod.metadata.id })
+                progress(UpdateProgress(UpdateStage.SWAP, 1, 1))
+                updated = true
+                UpdateReport(null, plan.map { ModUpdateResult(it, ModUpdateOutcome.Updated(Path("/mods/sky-2.jar"))) })
+            },
+        )
+        m.show(inst); advanceUntilIdle()
+        assertEquals(1, assertIs<ModListState.Loaded>(m.state).updates.size)
+
+        m.updateAll()
+        assertIs<UpdateRun.Running>(m.run)
+        m.setDefaultChannel(Channel.BETA)
+        assertEquals(ChannelChoice.STABLE, m.channels, "no channel change mid-update")
+        advanceUntilIdle()
+
+        assertEquals(1, assertIs<UpdateRun.Done>(m.run).report.updated.size)
+        assertEquals(2, checks, "instance checked again after the update")
+        assertEquals(CheckStatus.UP_TO_DATE, assertIs<ModListState.Loaded>(m.state).rows.single().status)
+        m.dismissRun()
+        assertEquals(UpdateRun.None, m.run)
     }
 }

@@ -3,12 +3,13 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] Update all → download, verify hash, swap
-
-## Next
 - [ ] Summary screen + Roll back last update
 
+## Next
+- [ ] `ConflictChecker` (duplicates, MC version, deps, breaks)
+
 ## Done
+- [x] Update all: core `Updater` (download to `mods-backup/.download`, verify hash/size/mod id, snapshot, safe swap, prune) + inline confirm/progress/result card; **not yet run on a real instance** (`core/update/`, `app/mods/UpdatePanel.kt`)
 - [x] `BackupManager`: snapshot touched jars to `mods-backup/<time>/` + manifest, record added jars, safe rollback, prune keep-last-3 (`core/backup/`)
 - [x] Stable/Beta toggle: header switch + per-mod chip (Follow global / Always Stable / Always Beta); core `ChannelChoice`, one hash batch per channel (`core/check/`, `app/mods/ChannelControls.kt`)
 - [x] Mod list rows: icon from jar, installed → latest, source badge, status; per-instance cache + Check again; pipeline moved to core `InstanceChecker` (CLI uses it too) (`app/mods/`, `core/check/`)
@@ -45,7 +46,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [x] Mod list rows (icon, versions, source badge, status)
 - [x] Stable/Beta toggle (global + per-mod)
 - [x] `BackupManager` + snapshots + keep-last-N
-- [ ] Update all → download, verify hash, swap
+- [x] Update all → download, verify hash, swap
 - [ ] Summary screen + Roll back last update
 
 ### v0.3 — Safety
