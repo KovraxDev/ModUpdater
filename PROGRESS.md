@@ -3,13 +3,14 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] `ModReader`: read `fabric.mod.json` from a jar, compute hashes
+- [ ] `InstanceScanner`: vanilla + Prism (verify paths first)
 
 ## Next
-- [ ] `InstanceScanner`: vanilla + Prism (verify paths first)
+- [ ] `InstanceScanner`: Modrinth App, CurseForge App, MultiMC, ATLauncher
 - [ ] v0.1 core — see milestone below
 
 ## Done
+- [x] `ModReader`: read `fabric.mod.json` from a jar, compute SHA-1/SHA-512 (`core/mod/`)
 - [x] GitHub Actions: build + test on push, windows-latest (`.github/workflows/build.yml`)
 - [x] Set up Gradle multi-module project (`core`, `app`) with Kotlin, Compose Desktop, tests running
 
@@ -18,7 +19,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 ### v0.1 — Core (no UI, prints to console)
 - [x] Gradle project
 - [x] GitHub Actions build on push
-- [ ] `ModReader`: read `fabric.mod.json` from a jar, compute hashes
+- [x] `ModReader`: read `fabric.mod.json` from a jar, compute hashes
 - [ ] `InstanceScanner`: vanilla + Prism (verify paths first)
 - [ ] `InstanceScanner`: Modrinth App, CurseForge App, MultiMC, ATLauncher
 - [ ] Modrinth source: hash lookup + latest version by MC version/loader/channel
@@ -69,8 +70,10 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 
 ## Backlog (ideas and bugs not being worked on)
 - Install new mods from the known list (post-v1)
+- Show disabled mods (`*.jar.disabled`, Prism/Modrinth App) in the list — `ModReader.readFolder` skips them for now
+- Read nested jars (`META-INF/jars/`, jar-in-jar) for conflict checks in v0.3
 
 ## Session log
 Newest at the top. One line each: date — what got done — context used.
-- 2026-11-27 — First commit of planning files; Gradle multi-module setup (`core`, `app`), build + 1 test passing; GitHub Actions CI green — ~50k
+- 2026-11-27 — First commit of planning files; Gradle multi-module setup (`core`, `app`), build + 1 test passing; GitHub Actions CI green; `ModReader` + hashing with 10 tests — ~60k
 - 2026-11-27 — Planning: spec doc, BRAIN/PROGRESS/CLAUDE files, flow charts — n/a
