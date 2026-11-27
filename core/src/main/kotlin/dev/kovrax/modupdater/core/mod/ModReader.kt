@@ -1,7 +1,7 @@
 package dev.kovrax.modupdater.core.mod
 
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.json.Json
+import dev.kovrax.modupdater.core.parseJsonObject
+import dev.kovrax.modupdater.core.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -21,14 +21,6 @@ import kotlin.io.path.name
 object ModReader {
     private const val METADATA_FILE = "fabric.mod.json"
 
-    @OptIn(ExperimentalSerializationApi::class)
-    private val json = Json {
-        ignoreUnknownKeys = true
-        isLenient = true
-        allowTrailingComma = true
-        allowComments = true
-    }
-
     /** Reads every `*.jar` directly inside [modsDir], sorted by file name. Missing folder → empty list. */
     fun readFolder(modsDir: Path): List<ModReadResult> {
         if (!Files.isDirectory(modsDir)) return emptyList()
@@ -42,7 +34,7 @@ object ModReader {
         val text = try {
             ZipFile(jar.toFile()).use { zip ->
                 val entry = zip.getEntry(METADATA_FILE) ?: return ModReadResult.NotFabricMod(jar)
-                zip.getInputStream(entry).use { it.readBytes().decodeToString().removePrefix("﻿") }
+                zip.getInputStream(entry).use { it.readBytes().decodeToString() }
             }
         } catch (e: ZipException) {
             return ModReadResult.Failed(jar, "Not a valid jar: ${e.message}")
@@ -62,8 +54,7 @@ object ModReader {
     }
 
     internal fun parseMetadata(text: String): Result<FabricModMetadata> = runCatching {
-        val root = json.parseToJsonElement(text) as? JsonObject
-            ?: error("top level is not an object")
+        val root = parseJsonObject(text)
         val id = root.string("id")?.takeIf { it.isNotBlank() } ?: error("missing \"id\"")
         val contact = root["contact"] as? JsonObject
         FabricModMetadata(
@@ -79,8 +70,6 @@ object ModReader {
             breaks = root.versionMap("breaks"),
         )
     }
-
-    private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
     /** Authors are either `"Name"` or `{ "name": "Name", ... }`. */
     private fun personName(element: JsonElement): String? = when (element) {

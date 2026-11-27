@@ -49,6 +49,8 @@ Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
 - 2026-11-27 — CI runs on `windows-latest` (push to main, PRs, manual) — Windows is the v1 target and Compose's `currentOs` follows the runner.
 - 2026-11-27 — `fabric.mod.json` parsed by hand from `JsonElement` (lenient: comments, trailing commas, BOM), not a `@Serializable` class — real mods mix string/array/object shapes for `authors` and `depends`.
 - 2026-11-27 — `ModReader` returns `ModReadResult` (Success / NotFabricMod / Failed) per jar — one broken jar must not stop a scan.
+- 2026-11-27 — One `LauncherScanner` per launcher, combined by `InstanceScanner`; scanners take their root path (tests use temp dirs) and return `ScanResult(instances, problems)`.
+- 2026-11-27 — Vanilla: one instance per game folder, not per profile — profiles share `.minecraft/mods`; version from the most recently used Fabric/Quilt profile there.
 - 2026-11-27 — App identity (name, version, User-Agent) lives in `core/AppInfo.kt` — shared by app and future mod.
 
 ## Conventions
@@ -73,7 +75,9 @@ Apple-inspired, dark blue. Inter font, 12 px card radius, 200 ms ease-out.
 - Build prints a Gradle-11 deprecation (`Configuration.setVisible`) — it's from the Kotlin/Compose plugins, not our scripts. Ignore until they update.
 - GitHub API: ~60 requests/hour unauthenticated → cache responses, batch checks, optional sign-in.
 - GitHub releases often have several jars → match MC version in the filename, skip `-sources`/`-dev`.
-- Prism instances may use `minecraft/` or `.minecraft/` — check both.
+- Prism instances may use `minecraft/` or `.minecraft/` — Prism uses `.minecraft/` if it exists, else `minecraft/`. We do the same.
+- **Verified paths (2026-11-27, real install):** vanilla + MS Store launcher → `%APPDATA%/.minecraft`, `launcher_profiles.json` (`lastVersionId`, `gameDir`, `lastUsed`), `versions/<id>/<id>.json` (`inheritsFrom`, lib `net.fabricmc:fabric-loader:<v>`). Prism → `%APPDATA%/PrismLauncher/instances/<dir>/` with `instance.cfg` (`name=`), `mmc-pack.json` (uids `net.minecraft`, `net.fabricmc.fabric-loader`); `InstanceDir` in `prismlauncher.cfg` can move the instances folder.
+- Lunar Client also writes into `.minecraft` (`.lunar-instance.lock`) — it isn't a vanilla profile; ignore.
 - Launcher paths in the spec are unverified — verify each before relying on it.
 - Fabric **loader** ≠ Fabric **API**. API is a normal mod; the loader lives in the launcher's instance file (`mmc-pack.json`, Modrinth profile, `minecraftinstance.json`, vanilla `versions/`).
 - Check *installed* mods' `depends.fabricloader` ranges too — one may cap the loader.
