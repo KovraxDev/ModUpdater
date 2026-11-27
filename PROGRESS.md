@@ -82,5 +82,5 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 
 ## Session log
 Newest at the top. One line each: date — what got done — context used.
-- 2026-11-27 — First commit of planning files; Gradle multi-module setup (`core`, `app`), build + 1 test passing; GitHub Actions CI green; `ModReader` + hashing; `InstanceScanner` for all 6 launchers (34 tests total) — ~120k
+- 2026-11-27 — First commit of planning files; Gradle multi-module setup (`core`, `app`), build + 1 test passing; GitHub Actions CI green; `ModReader` + hashing; `InstanceScanner` for all 6 launchers (34 tests total) — ~125k
 - 2026-11-27 — Planning: spec doc, BRAIN/PROGRESS/CLAUDE files, flow charts — n/a
