@@ -3,12 +3,13 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] `BackupManager` + snapshots + keep-last-N
-
-## Next
 - [ ] Update all → download, verify hash, swap
 
+## Next
+- [ ] Summary screen + Roll back last update
+
 ## Done
+- [x] `BackupManager`: snapshot touched jars to `mods-backup/<time>/` + manifest, record added jars, safe rollback, prune keep-last-3 (`core/backup/`)
 - [x] Stable/Beta toggle: header switch + per-mod chip (Follow global / Always Stable / Always Beta); core `ChannelChoice`, one hash batch per channel (`core/check/`, `app/mods/ChannelControls.kt`)
 - [x] Mod list rows: icon from jar, installed → latest, source badge, status; per-instance cache + Check again; pipeline moved to core `InstanceChecker` (CLI uses it too) (`app/mods/`, `core/check/`)
 - [x] Sidebar: instances grouped by launcher, selection kept across Refresh, loading/empty/error states, non-Fabric greyed out (`app/instances/`)
@@ -43,7 +44,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [x] Sidebar with instances
 - [x] Mod list rows (icon, versions, source badge, status)
 - [x] Stable/Beta toggle (global + per-mod)
-- [ ] `BackupManager` + snapshots + keep-last-N
+- [x] `BackupManager` + snapshots + keep-last-N
 - [ ] Update all → download, verify hash, swap
 - [ ] Summary screen + Roll back last update
 
@@ -79,6 +80,8 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [ ] CurseForge: apply for an API key or stay check-only?
 
 ## Backlog (ideas and bugs not being worked on)
+- Backups: keep-last-N is fixed at 3 — make it a setting with the settings store
+- Backups: v1.x loader updates must add the launcher's instance file to the same snapshot (manifest has no field for it yet; bump `schema`)
 - Channels: persist global + per-mod choices (needs a settings store in app data)
 - Channels: a channel change rechecks the whole instance — could recheck only the changed mod
 - Mod list: "Check failed" / rate-limited rows don't show *why* — add a tooltip or detail with `ModRow.errors`

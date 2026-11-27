@@ -24,12 +24,26 @@ flowchart TD
     I --> J
     J --> K{User confirms?}
     K -- no --> Z[Nothing changes]
-    K -- yes --> L[Create backup snapshot<br/>mods-backup/timestamp]
+    K -- yes --> L[Create backup snapshot<br/>mods-backup/timestamp<br/>only the jars being replaced]
     L --> M[Download new jars to temp]
     M --> N{Hash matches?}
     N -- no --> O[Keep old jar, report error]
-    N -- yes --> P[Swap new jar into mods/]
+    N -- yes --> P[Swap new jar into mods/,<br/>record it in snapshot.json]
     O --> Q[Summary + Roll back button]
     P --> Q
     Q --> R[Prune old snapshots past keep-last-N]
+```
+
+## Rollback (`core/backup/BackupManager`)
+
+```mermaid
+flowchart TD
+    A[Roll back last update] --> B[Newest snapshot not yet rolled back]
+    B --> C{Every backed-up jar<br/>still matches its SHA-1?}
+    C -- no --> X[Stop, change nothing]
+    C -- yes --> D[Remove each added jar<br/>only if its hash still matches]
+    D --> E[Copy originals back<br/>unless a different file has that name]
+    E --> F{Anything skipped?}
+    F -- no --> G[Mark snapshot rolled back]
+    F -- yes --> H[Report what was left alone]
 ```
