@@ -106,6 +106,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 
 ## Session log
 Newest at the top. One line each: date — what got done — context used.
+- 2026-11-27 — v0.2 start: Theme (palette, Inter 4.1, offscreen render tests), instance Sidebar, mod list rows; read→identify→check moved to core `InstanceChecker`; 109 tests — ~130k
 - 2026-11-27 — CLI + `UpdateChecker`; real run on `skyblock fiyr` found + fixed GitHub downgrades and Odin's MC-less jar; SHA-256 hashing; 85 tests — ~150k
 - 2026-11-27 — `known-mods.json` (10 mods, ids read from real jars) + `KnownModsList` loader, bundled via processResources; 78 tests — ~90k
 - 2026-11-27 — Modrinth source (hash lookup, latest by channel), GitHub source (jar picking, ETag + freshness cache), `ModIdentifier` pipeline; 73 tests — ~95k

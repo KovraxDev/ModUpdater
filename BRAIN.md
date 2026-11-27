@@ -122,6 +122,7 @@ Apple-inspired, dark blue. Inter font, 12 px card radius, 200 ms ease-out.
 - `AssetPicker` reads MC versions from names; a mod *version* like `1.20.3` in a tag can be misread as an MC version. Known-mods list can override later.
 - Fabric **loader** ≠ Fabric **API**. API is a normal mod; the loader lives in the launcher's instance file (`mmc-pack.json`, Modrinth profile, `minecraftinstance.json`, vanilla `versions/`).
 - Check *installed* mods' `depends.fabricloader` ranges too — one may cap the loader.
+- Tooling: Bash heredocs with Kotlin source sometimes fail through the rtk hook ("unexpected EOF") — write Kotlin files with the Write tool.
 - Windows paths: never hardcode `C:\Users\...`; use `%APPDATA%`/`user.home`.
 
 - Skyblock mods without GitHub release jars (Modrinth only): SkyBlock PV, SkyOcean, Catharsis (meowdding), Aaron's Mod, SkyblockAddons-unofficial. Odin's jar name has no MC version.
