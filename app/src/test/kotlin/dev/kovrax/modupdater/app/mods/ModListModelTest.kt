@@ -217,7 +217,7 @@ class ModListModelTest {
         assertEquals(1, assertIs<ModListState.Loaded>(m.state).updates.size)
 
         m.updateAll()
-        assertIs<UpdateRun.Running>(m.run)
+        assertEquals(true, m.run.busy)
         m.setDefaultChannel(Channel.BETA)
         assertEquals(ChannelChoice.STABLE, m.channels, "no channel change mid-update")
         advanceUntilIdle()
@@ -256,10 +256,10 @@ class ModListModelTest {
         assertEquals(Path("/b/1"), m.lastBackup?.dir)
 
         m.rollBack()
-        assertEquals(UpdateRun.RollingBack, m.run)
+        assertEquals(true, m.run.busy)
         m.show(instance("B"))
         assertIs<ModListState.Loaded>(m.state, "no switching mid-rollback")
-        assertEquals(UpdateRun.RollingBack, m.run)
+        assertEquals(true, m.run.busy)
         advanceUntilIdle()
 
         assertEquals(listOf("a.jar"), assertIs<UpdateRun.RolledBack>(m.run).report.restored)

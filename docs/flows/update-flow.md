@@ -24,7 +24,10 @@ flowchart TD
     I --> J
     J --> K{User confirms?}
     K -- no --> Z[Nothing changes]
-    K -- yes --> M[Download new jars to<br/>mods-backup/.download]
+    K -- yes --> GR{Minecraft running<br/>for this instance?}
+    GR -- yes --> GC[Card: Close Minecraft / Cancel<br/>window close, never force;<br/>poll until it's gone]
+    GC --> M
+    GR -- no --> M[Download new jars to<br/>mods-backup/.download]
     M --> N{Hash, size and<br/>same mod id OK?}
     N -- no --> O[Keep old jar, report error]
     N -- yes --> L[Create backup snapshot<br/>mods-backup/timestamp<br/>only the jars being replaced]
@@ -33,6 +36,7 @@ flowchart TD
     O --> Q[Summary + Roll back button]
     P --> Q
     Q --> R[Prune old snapshots past keep-last-N]
+    R --> RL[Launch again<br/>Prism/MultiMC only, if the game was running]
 ```
 
 ## Rollback (`core/backup/BackupManager`)

@@ -40,6 +40,9 @@ import dev.kovrax.modupdater.app.mods.PendingConfirm
 import dev.kovrax.modupdater.app.mods.UpdatePanel
 import dev.kovrax.modupdater.app.mods.UpdateRun
 import dev.kovrax.modupdater.core.backup.BackupManager
+import dev.kovrax.modupdater.core.game.RunningGames
+import dev.kovrax.modupdater.core.game.WindowsGameProcesses
+import java.time.Duration
 import dev.kovrax.modupdater.core.backup.Snapshot
 import dev.kovrax.modupdater.core.update.Updater
 import dev.kovrax.modupdater.app.mods.countsLine
@@ -61,6 +64,7 @@ fun main() = application {
         val mods = remember {
             val checker = InstanceChecker.create(githubToken = System.getenv("GITHUB_TOKEN")?.takeIf { it.isNotBlank() })
             val backups = BackupManager()
+            val games = WindowsGameProcesses()
             val updater = Updater(backups)
             ModListModel(
                 scope,
@@ -68,6 +72,9 @@ fun main() = application {
                 update = { instance, updates, onProgress -> updater.apply(instance.modsDir, updates, onProgress) },
                 latestBackup = { backups.latest(it.modsDir) },
                 rollback = backups::rollback,
+                findGames = { RunningGames.find(it, games.javaProcesses()) },
+                closeGame = { games.requestClose(it.process.pid) && games.awaitExit(it.process.pid, Duration.ofSeconds(60)) },
+                launch = games::start,
             )
         }
         LaunchedEffect(Unit) { model.refresh() }
@@ -77,7 +84,10 @@ fun main() = application {
                 model.state, model.selected, mods.state,
                 onSelect = { if (!mods.run.busy) model.select(it) }, onRefresh = model::refresh, onCheckAgain = mods::refresh,
                 channels = mods.channels, onDefaultChannel = mods::setDefaultChannel, onModChannel = mods::setModChannel,
-                update = UpdateUi(mods.run, mods.lastBackup, mods::updateAll, mods::rollBack, mods::dismissRun),
+                update = UpdateUi(
+                    mods.run, mods.lastBackup, mods::updateAll, mods::rollBack, mods::dismissRun,
+                    canRelaunch = mods.relaunch != null, onCloseGame = mods::closeRunningGame, onRelaunch = mods::relaunchGame,
+                ),
             )
         }
     }
@@ -118,6 +128,9 @@ internal data class UpdateUi(
     val onRollBack: () -> Unit = {},
     val onDismissRun: () -> Unit = {},
     val startConfirm: PendingConfirm? = null,
+    val canRelaunch: Boolean = false,
+    val onCloseGame: () -> Unit = {},
+    val onRelaunch: () -> Unit = {},
 )
 
 /** Header for the selected instance, then its mods. */
@@ -181,6 +194,9 @@ private fun InstanceDetail(
             onDismiss = update.onDismissRun,
             onRollBack = { ask(PendingConfirm.ROLLBACK) },
             modifier = Modifier.padding(bottom = 12.dp),
+            canRelaunch = update.canRelaunch,
+            onCloseGame = update.onCloseGame,
+            onRelaunch = update.onRelaunch,
         )
         ModList(modState, defaultChannel = channels.default, onModChannel = onModChannel)
     }

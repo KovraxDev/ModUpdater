@@ -8,6 +8,8 @@ import dev.kovrax.modupdater.core.backup.BackupResult
 import dev.kovrax.modupdater.core.backup.RollbackReport
 import dev.kovrax.modupdater.core.backup.Snapshot
 import dev.kovrax.modupdater.core.check.ChannelChoice
+import dev.kovrax.modupdater.core.game.Relaunch
+import dev.kovrax.modupdater.core.game.RunningGame
 import dev.kovrax.modupdater.core.check.CheckStatus
 import dev.kovrax.modupdater.core.check.InstanceCheckResult
 import dev.kovrax.modupdater.core.identify.Identification
@@ -24,6 +26,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
@@ -117,7 +120,17 @@ class ModListModel(
     /** Newest snapshot of this instance that hasn't been rolled back. Runs on [io]. */
     private val latestBackup: (Instance) -> Snapshot? = { null },
     private val rollback: (Snapshot) -> BackupResult<RollbackReport> = { error("rollback not wired") },
+    /** Minecraft processes running for this instance. Runs on [io]. */
+    private val findGames: (Instance) -> List<RunningGame> = { emptyList() },
+    /** Asks the game to close (never a force kill) and waits; true when it exited. Runs on [io]. */
+    private val closeGame: (RunningGame) -> Boolean = { false },
+    private val launch: (Relaunch) -> Boolean = { false },
+    private val pollMillis: Long = 2_000,
 ) {
+    /** How to start the game again after an update/rollback that found it running; null = can't. */
+    var relaunch: Relaunch? by mutableStateOf(null)
+        private set
+
     /** The running or last update / rollback for the shown instance. */
     var run: UpdateRun by mutableStateOf(UpdateRun.None)
         private set
@@ -163,6 +176,7 @@ class ModListModel(
         job?.cancel()
         if (instance?.gameDir != current?.gameDir) {
             run = UpdateRun.None
+            relaunch = null
             lastBackup = null
             loadBackup(instance)
         }
@@ -201,44 +215,120 @@ class ModListModel(
 
     /**
      * Applies every planned update of the shown instance, then checks it again. Only call after
-     * the user confirmed. Nothing else (switching instance, rechecking) starts while it runs.
+     * the user confirmed. If Minecraft is running for the instance, waits (see [closeRunningGame]).
      */
-    fun updateAll() {
+    fun updateAll() = gated(PendingConfirm.UPDATE)
+
+    /** Undoes [lastBackup]: removes the jars it added and puts the old ones back, then checks again. */
+    fun rollBack() = gated(PendingConfirm.ROLLBACK)
+
+    private fun ready(action: PendingConfirm): Boolean = when (action) {
+        PendingConfirm.UPDATE -> (state as? ModListState.Loaded)?.let { !it.refreshing && it.updates.isNotEmpty() } == true
+        PendingConfirm.ROLLBACK -> lastBackup != null
+    }
+
+    /** Checks for a running game first; with none, goes straight on. */
+    private fun gated(action: PendingConfirm) {
         val instance = current ?: return
-        val loaded = state as? ModListState.Loaded ?: return
-        if (run.busy || loaded.refreshing || loaded.updates.isEmpty()) return
-        val updates = loaded.updates
-        run = UpdateRun.Running(null, updates.size)
+        if (run.busy || !ready(action)) return
+        relaunch = null
+        run = UpdateRun.CheckingGame
         job = scope.launch {
-            run = try {
-                UpdateRun.Done(withContext(io) { update(instance, updates) { p -> run = UpdateRun.Running(p, updates.size) } })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                UpdateRun.Failed(e.message ?: e::class.simpleName ?: "Update failed")
+            val games = gamesOf(instance)
+            if (games.isNotEmpty()) {
+                relaunch = games.firstNotNullOfOrNull { it.relaunch }
+                run = UpdateRun.GameRunning(action, games)
+                waitUntilClosed(instance)
             }
-            afterChange(instance)
+            proceed(action, instance)
         }
     }
 
-    /** Undoes [lastBackup]: removes the jars it added and puts the old ones back, then checks again. */
-    fun rollBack() {
+    private suspend fun gamesOf(instance: Instance): List<RunningGame> = try {
+        withContext(io) { findGames(instance) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** Polls until the game is gone — closed by us or by the user. */
+    private suspend fun waitUntilClosed(instance: Instance) {
+        while (gamesOf(instance).isNotEmpty()) delay(pollMillis)
+    }
+
+    /** Closes the running game like clicking X, then carries on with the waiting update/rollback. */
+    fun closeRunningGame() {
+        val waiting = run as? UpdateRun.GameRunning ?: return
+        if (waiting.closing) return
         val instance = current ?: return
-        val snapshot = lastBackup ?: return
-        if (run.busy) return
-        run = UpdateRun.RollingBack
+        job?.cancel()
+        run = waiting.copy(closing = true, note = null)
         job = scope.launch {
-            run = try {
-                when (val r = withContext(io) { rollback(snapshot) }) {
-                    is BackupResult.Ok -> UpdateRun.RolledBack(r.value)
-                    is BackupResult.Failed -> UpdateRun.Failed("Roll back failed: ${r.reason}")
-                }
+            val closed = try {
+                withContext(io) { waiting.games.map { closeGame(it) }.all { it } }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                UpdateRun.Failed("Roll back failed: ${e.message ?: e::class.simpleName}")
+            } catch (_: Exception) {
+                false
             }
-            afterChange(instance)
+            if (!closed || gamesOf(instance).isNotEmpty()) {
+                run = waiting.copy(closing = false, note = "Minecraft didn't close. Close it yourself; this continues on its own.")
+                waitUntilClosed(instance)
+            }
+            proceed(waiting.action, instance)
+        }
+    }
+
+    /** Starts the game again (Prism/MultiMC). */
+    fun relaunchGame() {
+        val r = relaunch ?: return
+        relaunch = null
+        scope.launch {
+            try {
+                withContext(io) { launch(r) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Unit
+            }
+        }
+    }
+
+    private suspend fun proceed(action: PendingConfirm, instance: Instance) {
+        if (!ready(action)) {
+            run = UpdateRun.None
+            return
+        }
+        when (action) {
+            PendingConfirm.UPDATE -> doUpdate(instance, (state as ModListState.Loaded).updates)
+            PendingConfirm.ROLLBACK -> doRollback(lastBackup!!)
+        }
+        afterChange(instance)
+    }
+
+    private suspend fun doUpdate(instance: Instance, updates: List<PlannedUpdate>) {
+        run = UpdateRun.Running(null, updates.size)
+        run = try {
+            UpdateRun.Done(withContext(io) { update(instance, updates) { p -> run = UpdateRun.Running(p, updates.size) } })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            UpdateRun.Failed(e.message ?: e::class.simpleName ?: "Update failed")
+        }
+    }
+
+    private suspend fun doRollback(snapshot: Snapshot) {
+        run = UpdateRun.RollingBack
+        run = try {
+            when (val r = withContext(io) { rollback(snapshot) }) {
+                is BackupResult.Ok -> UpdateRun.RolledBack(r.value)
+                is BackupResult.Failed -> UpdateRun.Failed("Roll back failed: ${r.reason}")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            UpdateRun.Failed("Roll back failed: ${e.message ?: e::class.simpleName}")
         }
     }
 
@@ -250,8 +340,17 @@ class ModListModel(
         show(instance, force = true)
     }
 
+    /** Hides a finished result, or cancels waiting for the game to close. */
     fun dismissRun() {
-        if (!run.busy) run = UpdateRun.None
+        val r = run
+        if (r is UpdateRun.GameRunning && !r.closing) {
+            job?.cancel()
+            run = UpdateRun.None
+            relaunch = null
+        } else if (!r.busy) {
+            run = UpdateRun.None
+            relaunch = null
+        }
     }
 
     fun setDefaultChannel(channel: Channel) = choose(channels.copy(default = channel))
@@ -272,10 +371,19 @@ sealed interface UpdateRun {
     /** [progress] is null until the first step reports. */
     data class Running(val progress: UpdateProgress?, val total: Int) : UpdateRun
     data object RollingBack : UpdateRun
+    /** Looking for a running Minecraft before changing `mods/`. */
+    data object CheckingGame : UpdateRun
+    /** Minecraft is running for this instance; [action] waits until it's closed. */
+    data class GameRunning(
+        val action: PendingConfirm,
+        val games: List<RunningGame>,
+        val closing: Boolean = false,
+        val note: String? = null,
+    ) : UpdateRun
     data class Done(val report: UpdateReport) : UpdateRun
     data class RolledBack(val report: RollbackReport) : UpdateRun
     data class Failed(val message: String) : UpdateRun
 
     /** True while `mods/` is being changed: nothing else may start. */
-    val busy: Boolean get() = this is Running || this == RollingBack
+    val busy: Boolean get() = this is Running || this == RollingBack || this == CheckingGame || this is GameRunning
 }

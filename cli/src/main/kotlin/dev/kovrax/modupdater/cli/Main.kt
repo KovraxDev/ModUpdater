@@ -3,6 +3,8 @@ package dev.kovrax.modupdater.cli
 import dev.kovrax.modupdater.core.check.CheckReport
 import dev.kovrax.modupdater.core.check.CheckStatus
 import dev.kovrax.modupdater.core.check.InstanceChecker
+import dev.kovrax.modupdater.core.game.RunningGames
+import dev.kovrax.modupdater.core.game.WindowsGameProcesses
 import dev.kovrax.modupdater.core.instance.Instance
 import dev.kovrax.modupdater.core.instance.InstanceScanner
 import dev.kovrax.modupdater.core.source.Channel
@@ -14,6 +16,7 @@ private const val USAGE = """Usage:
   modupdater instances              List every instance found on this PC
   modupdater check <number|name>    Show current vs latest for each mod (read-only)
       --beta                        Include beta versions
+  modupdater running                List instances whose game is running now (read-only)
 Env: GITHUB_TOKEN (optional) raises GitHub's limit from 60 to 5000 requests/hour."""
 
 fun main(args: Array<String>) {
@@ -21,11 +24,22 @@ fun main(args: Array<String>) {
     val rest = args.filterNot { it == "--beta" }
     val code = when (rest.firstOrNull()) {
         "instances" -> listInstances()
+        "running" -> listRunning()
         "check" -> rest.getOrNull(1)?.let { runBlocking { check(it, if (beta) Channel.BETA else Channel.STABLE) } }
             ?: usage()
         else -> usage()
     }
     exitProcess(code)
+}
+
+private fun listRunning(): Int {
+    val processes = WindowsGameProcesses().javaProcesses()
+    val running = scan().flatMap { i -> RunningGames.find(i, processes).map { i to it } }
+    if (running.isEmpty()) println("No game running.")
+    running.forEach { (i, g) ->
+        println("pid %-7d %s (%s)  relaunch: %s".format(g.process.pid, i.name, i.launcher.displayName, g.relaunch?.command?.joinToString(" ") ?: "-"))
+    }
+    return 0
 }
 
 private fun usage(): Int {

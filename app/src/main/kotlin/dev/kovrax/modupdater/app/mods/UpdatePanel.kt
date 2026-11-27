@@ -49,12 +49,17 @@ fun UpdatePanel(
     onDismiss: () -> Unit,
     onRollBack: () -> Unit,
     modifier: Modifier = Modifier,
+    canRelaunch: Boolean = false,
+    onCloseGame: () -> Unit = {},
+    onRelaunch: () -> Unit = {},
 ) {
     val content: (@Composable () -> Unit)? = when {
         run is UpdateRun.Running -> { { Running(progressText(run.progress), run.progress) } }
         run == UpdateRun.RollingBack -> { { Running("Rolling back…", null) } }
-        run is UpdateRun.Done -> { { UpdateSummary(run.report, lastBackup != null, onDismiss, onRollBack) } }
-        run is UpdateRun.RolledBack -> { { RollbackSummary(run.report, onDismiss) } }
+        run == UpdateRun.CheckingGame -> { { Running("Checking whether Minecraft is running…", null) } }
+        run is UpdateRun.GameRunning -> { { GameRunning(run, onCloseGame, onDismiss) } }
+        run is UpdateRun.Done -> { { UpdateSummary(run.report, lastBackup != null, canRelaunch, onDismiss, onRollBack, onRelaunch) } }
+        run is UpdateRun.RolledBack -> { { RollbackSummary(run.report, canRelaunch, onDismiss, onRelaunch) } }
         run is UpdateRun.Failed -> { { Message(run.message, AppTheme.colors.bad, onDismiss) } }
         confirm == PendingConfirm.UPDATE && updateCount > 0 -> { {
             Confirm(
@@ -131,7 +136,36 @@ fun RollbackReport.summaryLine(): String {
 }
 
 @Composable
-private fun UpdateSummary(report: UpdateReport, canRollBack: Boolean, onDismiss: () -> Unit, onRollBack: () -> Unit) {
+private fun GameRunning(run: UpdateRun.GameRunning, onClose: () -> Unit, onCancel: () -> Unit) {
+    if (run.closing) {
+        Running("Closing Minecraft…", null)
+        return
+    }
+    val what = if (run.action == PendingConfirm.UPDATE) "update" else "roll back"
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Minecraft is running for this instance", style = MaterialTheme.typography.titleSmall, color = AppTheme.colors.warn)
+            Text(
+                run.note ?: "Close it to $what. This carries on by itself once the game has closed.",
+                style = MaterialTheme.typography.bodySmall,
+                color = AppTheme.colors.textSecondary,
+            )
+        }
+        TextButton(onClick = onCancel) { Text("Cancel") }
+        Spacer(Modifier.width(8.dp))
+        Button(onClick = onClose) { Text("Close Minecraft") }
+    }
+}
+
+@Composable
+private fun UpdateSummary(
+    report: UpdateReport,
+    canRollBack: Boolean,
+    canRelaunch: Boolean,
+    onDismiss: () -> Unit,
+    onRollBack: () -> Unit,
+    onRelaunch: () -> Unit,
+) {
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -145,17 +179,18 @@ private fun UpdateSummary(report: UpdateReport, canRollBack: Boolean, onDismiss:
                 "${r.update.name}: ${(r.outcome as ModUpdateOutcome.Failed).reason}" to AppTheme.colors.bad
             } + report.problems.map { it to AppTheme.colors.warn }
             Lines(lines)
-            if (report.updated.isNotEmpty()) {
+            if (report.updated.isNotEmpty() && !canRelaunch) {
                 Text("You can start Minecraft again.", style = MaterialTheme.typography.bodySmall, color = AppTheme.colors.textSecondary)
             }
         }
         if (canRollBack && report.updated.isNotEmpty()) TextButton(onClick = onRollBack) { Text("Roll back") }
+        if (canRelaunch) TextButton(onClick = onRelaunch) { Text("Launch again") }
         TextButton(onClick = onDismiss) { Text("OK") }
     }
 }
 
 @Composable
-private fun RollbackSummary(report: RollbackReport, onDismiss: () -> Unit) {
+private fun RollbackSummary(report: RollbackReport, canRelaunch: Boolean, onDismiss: () -> Unit, onRelaunch: () -> Unit) {
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -165,6 +200,7 @@ private fun RollbackSummary(report: RollbackReport, onDismiss: () -> Unit) {
             )
             Lines(report.problems.map { it to AppTheme.colors.warn })
         }
+        if (canRelaunch) TextButton(onClick = onRelaunch) { Text("Launch again") }
         TextButton(onClick = onDismiss) { Text("OK") }
     }
 }

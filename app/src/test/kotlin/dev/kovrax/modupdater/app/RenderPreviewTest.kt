@@ -12,6 +12,9 @@ import dev.kovrax.modupdater.app.mods.ModRow
 import dev.kovrax.modupdater.app.mods.UpdateRun
 import dev.kovrax.modupdater.app.mods.PendingConfirm
 import dev.kovrax.modupdater.core.backup.BackedUpFile
+import dev.kovrax.modupdater.core.game.JavaProcess
+import dev.kovrax.modupdater.core.game.Relaunch
+import dev.kovrax.modupdater.core.game.RunningGame
 import dev.kovrax.modupdater.core.backup.RollbackReport
 import dev.kovrax.modupdater.core.backup.Snapshot
 import dev.kovrax.modupdater.core.backup.SnapshotManifest
@@ -189,6 +192,23 @@ class RenderPreviewTest {
                 instances, sample[1], mods, {}, {}, {},
                 update = UpdateUi(UpdateRun.RolledBack(RollbackReport(listOf("a.jar", "b.jar"), listOf("a2.jar"), listOf("b2.jar changed since the update; left in place")))),
             )
+        }
+    }
+
+    @Test
+    fun `game running states`() {
+        val mods = ModListState.Loaded(
+            listOf(row("Skyblocker", "mc26.1.2-0.24.7", "mc26.2-0.25.0", SourceKind.GITHUB, CheckStatus.UPDATE_AVAILABLE)),
+            unreadable = 0,
+            updates = listOf(PlannedUpdate(ModCheck(modFile("skyblocker", name = "Skyblocker"), CheckStatus.UPDATE_AVAILABLE), modVersion(SourceKind.MODRINTH, "2"))),
+        )
+        val game = RunningGame(JavaProcess(9080, "javaw"), Relaunch(listOf("prismlauncher.exe", "-l", "26.2")))
+        render("game-running") {
+            MainScreen(instances, sample[1], mods, {}, {}, {}, update = UpdateUi(UpdateRun.GameRunning(PendingConfirm.UPDATE, listOf(game))))
+        }
+        val report = UpdateReport(null, listOf(ModUpdateResult(mods.updates[0], ModUpdateOutcome.Updated(Path("/mods/a.jar")))))
+        render("update-done-relaunch") {
+            MainScreen(instances, sample[1], mods, {}, {}, {}, update = UpdateUi(UpdateRun.Done(report), canRelaunch = true))
         }
     }
 }

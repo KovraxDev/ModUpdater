@@ -3,12 +3,13 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] Running game: detect Minecraft running for the instance, offer to close it, relaunch after (James's request 2026-11-27)
+- [ ] Source order Modrinth → GitHub fallback → prompt the user when neither fits; warn when a mod stopped releasing for this MC version (James 2026-11-27; replaces GitHub-first)
 
 ## Next
 - [ ] `ConflictChecker` (duplicates, MC version, deps, breaks)
 
 ## Done
+- [x] Running game: detected per instance (real Prism game found), "Close Minecraft" (graceful) + auto-continue, "Launch again" for Prism/MultiMC; CLI `running` (`core/game/`, `app/mods/`). Close + relaunch **not yet tried on a real game**
 - [x] Summary + Roll back last update: inline summary (old → new, failures), header/summary "Roll back" with confirm, last snapshot found per instance (`app/mods/UpdatePanel.kt`, `ModListModel`)
 - [x] Update all: core `Updater` (download to `mods-backup/.download`, verify hash/size/mod id, snapshot, safe swap, prune) + inline confirm/progress/result card; **not yet run on a real instance** (`core/update/`, `app/mods/UpdatePanel.kt`)
 - [x] `BackupManager`: snapshot touched jars to `mods-backup/<time>/` + manifest, record added jars, safe rollback, prune keep-last-3 (`core/backup/`)
@@ -82,7 +83,8 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [ ] CurseForge: apply for an API key or stay check-only?
 
 ## Backlog (ideas and bugs not being worked on)
-- Update: detect a running Minecraft for this instance before updating (process/lock check) — file locks alone aren't reliable (BRAIN gotcha)
+- Running game: relaunch for ATLauncher (`--launch <instance>`?) — verify its CLI first
+- Running game: macOS/Linux process listing (v2)
 - Update: show download progress in bytes, not just mod count
 - Backups: keep-last-N is fixed at 3 — make it a setting with the settings store
 - Backups: v1.x loader updates must add the launcher's instance file to the same snapshot (manifest has no field for it yet; bump `schema`)
