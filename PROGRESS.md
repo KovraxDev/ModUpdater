@@ -3,15 +3,20 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] Set up Gradle multi-module project (`core`, `app`) with Kotlin, Compose Desktop, tests running
+- [ ] GitHub Actions: build + test on push (`.github/workflows/build.yml`)
 
 ## Next
+- [ ] `ModReader`: read `fabric.mod.json` from a jar, compute hashes
 - [ ] v0.1 core — see milestone below
+
+## Done
+- [x] Set up Gradle multi-module project (`core`, `app`) with Kotlin, Compose Desktop, tests running
 
 ## Milestones
 
 ### v0.1 — Core (no UI, prints to console)
-- [ ] Gradle project + GitHub Actions build on push
+- [x] Gradle project
+- [ ] GitHub Actions build on push
 - [ ] `ModReader`: read `fabric.mod.json` from a jar, compute hashes
 - [ ] `InstanceScanner`: vanilla + Prism (verify paths first)
 - [ ] `InstanceScanner`: Modrinth App, CurseForge App, MultiMC, ATLauncher
@@ -58,7 +63,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 ## Blocked / open questions
 - [ ] Is MC 26.2 out? Which versions do the main Skyblock mods support?
 - [ ] Lunar / Feather — can external mods be swapped? In or out of scope?
-- [ ] Project name + GitHub repo name
+- [x] Project name + GitHub repo name → repo `KovraxDev/ModUpdater`, app name "Skyblock Mod Updater"
 - [ ] CurseForge: apply for an API key or stay check-only?
 
 ## Backlog (ideas and bugs not being worked on)
@@ -66,4 +71,5 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 
 ## Session log
 Newest at the top. One line each: date — what got done — context used.
+- 2026-11-27 — First commit of planning files; Gradle multi-module setup (`core`, `app`), build + 1 test passing — ~40k
 - 2026-11-27 — Planning: spec doc, BRAIN/PROGRESS/CLAUDE files, flow charts — n/a

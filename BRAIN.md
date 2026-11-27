@@ -44,11 +44,14 @@ Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
 - 2026-11-27 — Known-mods list is a JSON file in the repo, fetched at launch — new mods without an app release.
 - 2026-11-27 — Distribution: GitHub Releases, installer (.msi) + portable (.zip), self-update.
 - 2026-11-27 — Fabric loader mismatches: recommend in v1 (update loader → else older compatible mod version → else hold back); automatic loader updates in a later build, off by default, instance file backed up into the same snapshot.
+- 2026-11-27 — Repo `github.com/KovraxDev/ModUpdater`, package `dev.kovrax.modupdater.{core,app}` — matches the GitHub owner.
+- 2026-11-27 — Versions in `gradle/libs.versions.toml` (Gradle 9.9.3, Kotlin 2.4.21, Compose MP 1.12.2, Ktor 3.6.2 CIO, JUnit 6.1.3), JDK 21 toolchain — latest stables; one place to bump.
+- 2026-11-27 — App identity (name, version, User-Agent) lives in `core/AppInfo.kt` — shared by app and future mod.
 
 ## Conventions
 - Commits: `type: summary` — `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `session`.
 - Every core class gets unit tests; anything touching files is tested in a temp dir.
-- Network calls go through one `HttpClient` with a proper User-Agent: `SkyblockModUpdater/<version> (github.com/<owner>/<repo>)`.
+- Network calls go through one `HttpClient` with a proper User-Agent: `SkyblockModUpdater/<version> (github.com/KovraxDev/ModUpdater)` — use `AppInfo.userAgent`.
 - Errors are values (`Result`/sealed classes) in core, never swallowed. The UI decides how to show them.
 - No hex colours in UI code outside `Theme.kt`.
 
@@ -63,6 +66,8 @@ Apple-inspired, dark blue. Inter font, 12 px card radius, 200 ms ease-out.
 | Good / warn / bad | `#34C77B` / `#F5B544` / `#FF5C5C` |
 
 ## Gotchas
+- `compose.desktop.currentOs` doesn't pull Material 3 — add `compose.material3` explicitly.
+- Build prints a Gradle-11 deprecation (`Configuration.setVisible`) — it's from the Kotlin/Compose plugins, not our scripts. Ignore until they update.
 - GitHub API: ~60 requests/hour unauthenticated → cache responses, batch checks, optional sign-in.
 - GitHub releases often have several jars → match MC version in the filename, skip `-sources`/`-dev`.
 - Prism instances may use `minecraft/` or `.minecraft/` — check both.
