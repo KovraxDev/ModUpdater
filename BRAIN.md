@@ -46,6 +46,7 @@ Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
 - 2026-11-27 — Fabric loader mismatches: recommend in v1 (update loader → else older compatible mod version → else hold back); automatic loader updates in a later build, off by default, instance file backed up into the same snapshot.
 - 2026-11-27 — Repo `github.com/KovraxDev/ModUpdater`, package `dev.kovrax.modupdater.{core,app}` — matches the GitHub owner.
 - 2026-11-27 — Versions in `gradle/libs.versions.toml` (Gradle 9.9.3, Kotlin 2.4.21, Compose MP 1.12.2, Ktor 3.6.2 CIO, JUnit 6.1.3), JDK 21 toolchain — latest stables; one place to bump.
+- 2026-11-27 — CI runs on `windows-latest` (push to main, PRs, manual) — Windows is the v1 target and Compose's `currentOs` follows the runner.
 - 2026-11-27 — App identity (name, version, User-Agent) lives in `core/AppInfo.kt` — shared by app and future mod.
 
 ## Conventions

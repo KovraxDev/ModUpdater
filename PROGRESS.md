@@ -3,20 +3,21 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] GitHub Actions: build + test on push (`.github/workflows/build.yml`)
+- [ ] `ModReader`: read `fabric.mod.json` from a jar, compute hashes
 
 ## Next
-- [ ] `ModReader`: read `fabric.mod.json` from a jar, compute hashes
+- [ ] `InstanceScanner`: vanilla + Prism (verify paths first)
 - [ ] v0.1 core — see milestone below
 
 ## Done
+- [x] GitHub Actions: build + test on push, windows-latest (`.github/workflows/build.yml`)
 - [x] Set up Gradle multi-module project (`core`, `app`) with Kotlin, Compose Desktop, tests running
 
 ## Milestones
 
 ### v0.1 — Core (no UI, prints to console)
 - [x] Gradle project
-- [ ] GitHub Actions build on push
+- [x] GitHub Actions build on push
 - [ ] `ModReader`: read `fabric.mod.json` from a jar, compute hashes
 - [ ] `InstanceScanner`: vanilla + Prism (verify paths first)
 - [ ] `InstanceScanner`: Modrinth App, CurseForge App, MultiMC, ATLauncher
@@ -71,5 +72,5 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 
 ## Session log
 Newest at the top. One line each: date — what got done — context used.
-- 2026-11-27 — First commit of planning files; Gradle multi-module setup (`core`, `app`), build + 1 test passing — ~40k
+- 2026-11-27 — First commit of planning files; Gradle multi-module setup (`core`, `app`), build + 1 test passing; GitHub Actions CI green — ~50k
 - 2026-11-27 — Planning: spec doc, BRAIN/PROGRESS/CLAUDE files, flow charts — n/a
