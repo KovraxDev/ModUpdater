@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.kovrax.modupdater.app.instances.isSupported
+import dev.kovrax.modupdater.core.check.ChannelChoice
 import dev.kovrax.modupdater.core.check.CheckStatus
 import dev.kovrax.modupdater.core.check.InstanceCheckResult
 import dev.kovrax.modupdater.core.identify.Identification
@@ -34,6 +35,10 @@ data class ModRow(
     val source: SourceKind?,
     val status: CheckStatus,
     val errors: List<SourceError>,
+    /** Channel this mod was checked on. */
+    val channel: Channel = Channel.STABLE,
+    /** The mod's own channel, when it doesn't follow the global one. */
+    val pinned: Channel? = null,
 )
 
 sealed interface ModListState {
@@ -41,7 +46,8 @@ sealed interface ModListState {
     data object Loading : ModListState
     data class NotSupported(val instance: Instance) : ModListState
     data class Skipped(val reason: String) : ModListState
-    data class Loaded(val rows: List<ModRow>, val unreadable: Int) : ModListState {
+    /** [refreshing] = a new check (e.g. after a channel change) is running; old rows stay visible. */
+    data class Loaded(val rows: List<ModRow>, val unreadable: Int, val refreshing: Boolean = false) : ModListState {
         val counts: Map<CheckStatus, Int> get() = rows.groupingBy { it.status }.eachCount()
     }
     data class Failed(val message: String) : ModListState
@@ -57,7 +63,7 @@ fun CheckStatus.sortOrder(): Int = when (this) {
 }
 
 /** Turns a core check result into rows, sorted by status then name. */
-fun InstanceCheckResult.toRows(): List<ModRow> {
+fun InstanceCheckResult.toRows(channels: ChannelChoice = ChannelChoice.STABLE): List<ModRow> {
     val identification = identified.associate { it.mod.path to it.identification }
     return report.mods.map { check ->
         val meta = check.mod.metadata
@@ -77,29 +83,39 @@ fun InstanceCheckResult.toRows(): List<ModRow> {
             },
             status = check.status,
             errors = check.errors,
+            channel = check.channel,
+            pinned = channels.overrides[meta.id],
         )
     }.sortedWith(compareBy<ModRow>({ it.status.sortOrder() }, { it.name.lowercase() }))
 }
 
 /**
- * Checks the selected instance and keeps results per instance, so switching back and forth
- * doesn't hit the network again. [refresh] forces a new check.
+ * Checks the selected instance and keeps results per instance and channel choice, so switching
+ * back and forth doesn't hit the network again. [refresh] forces a new check. Channel choices
+ * are global (one default, overrides by mod id across all instances) and live for the app
+ * session only until there's a settings store.
  */
 class ModListModel(
     private val scope: CoroutineScope,
-    private val check: suspend (Instance, Channel) -> InstanceCheckResult,
+    private val check: suspend (Instance, ChannelChoice) -> InstanceCheckResult,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     var state: ModListState by mutableStateOf(ModListState.Idle)
         private set
 
-    private val cache = mutableMapOf<Path, ModListState>()
+    var channels: ChannelChoice by mutableStateOf(ChannelChoice.STABLE)
+        private set
+
+    private val cache = mutableMapOf<Pair<Path, ChannelChoice>, ModListState>()
     private var current: Instance? = null
+    /** Game folder whose results [state] shows, so a recheck of the same instance keeps its rows on screen. */
+    private var shownFor: Path? = null
     private var job: Job? = null
 
     fun show(instance: Instance?, force: Boolean = false) {
         job?.cancel()
         current = instance
+        if (instance == null || !instance.isSupported) shownFor = null
         if (instance == null) {
             state = ModListState.Idle
             return
@@ -108,22 +124,37 @@ class ModListModel(
             state = ModListState.NotSupported(instance)
             return
         }
-        if (!force) cache[instance.gameDir]?.let { state = it; return }
-        state = ModListState.Loading
+        val choice = channels
+        val key = instance.gameDir to choice
+        if (!force) cache[key]?.let { state = it; shownFor = instance.gameDir; return }
+        val shown = state
+        state = if (shown is ModListState.Loaded && shownFor == instance.gameDir) shown.copy(refreshing = true) else ModListState.Loading
         job = scope.launch {
             val result = try {
-                val r = withContext(io) { check(instance, Channel.STABLE) }
+                val r = withContext(io) { check(instance, choice) }
                 r.report.skippedReason?.let { ModListState.Skipped(it) }
-                    ?: ModListState.Loaded(r.toRows(), r.readFailures.size)
+                    ?: ModListState.Loaded(r.toRows(choice), r.readFailures.size)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 ModListState.Failed(e.message ?: e::class.simpleName ?: "Check failed")
             }
-            if (result !is ModListState.Failed) cache[instance.gameDir] = result
+            if (result !is ModListState.Failed) cache[key] = result
+            shownFor = instance.gameDir
             state = result
         }
     }
 
     fun refresh() = show(current, force = true)
+
+    fun setDefaultChannel(channel: Channel) = choose(channels.copy(default = channel))
+
+    /** Pins [modId] to [channel], or makes it follow the global channel again when null. */
+    fun setModChannel(modId: String, channel: Channel?) = choose(channels.withOverride(modId, channel))
+
+    private fun choose(choice: ChannelChoice) {
+        if (choice == channels) return
+        channels = choice
+        show(current)
+    }
 }

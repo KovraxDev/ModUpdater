@@ -1,6 +1,7 @@
 package dev.kovrax.modupdater.app.mods
 
 import dev.kovrax.modupdater.app.instances.instance
+import dev.kovrax.modupdater.core.check.ChannelChoice
 import dev.kovrax.modupdater.core.check.CheckReport
 import dev.kovrax.modupdater.core.check.CheckStatus
 import dev.kovrax.modupdater.core.check.InstanceCheckResult
@@ -94,7 +95,7 @@ class ModRowsTest {
 }
 
 class ModListModelTest {
-    private fun model(scope: TestScope, check: suspend (Instance, Channel) -> InstanceCheckResult) =
+    private fun model(scope: TestScope, check: suspend (Instance, ChannelChoice) -> InstanceCheckResult) =
         ModListModel(scope, check, io = StandardTestDispatcher(scope.testScheduler))
 
     @Test
@@ -150,5 +151,37 @@ class ModListModelTest {
         m.show(a)
         m.show(b); advanceUntilIdle()
         assertEquals("B", assertIs<ModListState.Loaded>(m.state).rows.single().modId)
+    }
+
+    @Test
+    fun `channel changes recheck with the new choice, keep rows visible, and reuse the cache`() = runTest {
+        val inst = instance("A")
+        val seen = mutableListOf<ChannelChoice>()
+        val m = model(this) { i, choice ->
+            seen += choice
+            result(i, listOf(ModCheck(modFile("sky"), CheckStatus.UP_TO_DATE, channel = choice.forMod("sky")) to Identification.Unknown))
+        }
+        m.show(inst); advanceUntilIdle()
+
+        m.setDefaultChannel(Channel.BETA)
+        assertEquals(true, assertIs<ModListState.Loaded>(m.state).refreshing, "old rows stay while rechecking")
+        advanceUntilIdle()
+        val beta = assertIs<ModListState.Loaded>(m.state)
+        assertEquals(false, beta.refreshing)
+        assertEquals(Channel.BETA, beta.rows.single().channel)
+        assertEquals(null, beta.rows.single().pinned)
+
+        m.setModChannel("sky", Channel.STABLE); advanceUntilIdle()
+        val pinned = assertIs<ModListState.Loaded>(m.state).rows.single()
+        assertEquals(Channel.STABLE, pinned.channel)
+        assertEquals(Channel.STABLE, pinned.pinned)
+
+        m.setModChannel("sky", null)
+        assertEquals(Channel.BETA, assertIs<ModListState.Loaded>(m.state).rows.single().channel, "cached, no new check")
+        m.setDefaultChannel(Channel.BETA)
+        assertEquals(
+            listOf(ChannelChoice.STABLE, ChannelChoice(Channel.BETA), ChannelChoice(Channel.BETA, mapOf("sky" to Channel.STABLE))),
+            seen,
+        )
     }
 }

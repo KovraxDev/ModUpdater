@@ -29,12 +29,15 @@ data class ModCheck(
     /** The newest fitting version, from the first source in GitHub → Modrinth order that had one. */
     val latest: ModVersion? = null,
     val errors: List<SourceError> = emptyList(),
+    /** The channel this mod was checked on (global default or its override). */
+    val channel: Channel = Channel.STABLE,
 ) {
     val currentVersion: String get() = mod.metadata.version
 }
 
 data class CheckReport(
     val instance: Instance,
+    /** The global default; a mod with an override shows its own in [ModCheck.channel]. */
     val channel: Channel,
     val mods: List<ModCheck>,
     /** Set when the instance itself can't be checked (e.g. MC version unknown). */
@@ -51,29 +54,39 @@ class UpdateChecker(
     private val github: UpdateSource?,
     private val modrinth: ModrinthSource?,
 ) {
-    suspend fun check(instance: Instance, mods: List<IdentifiedMod>, channel: Channel): CheckReport {
-        val mc = instance.minecraftVersion
-            ?: return CheckReport(instance, channel, emptyList(), skippedReason = "Minecraft version unknown")
-        val query = UpdateQuery(mc, instance.loader, channel)
+    suspend fun check(instance: Instance, mods: List<IdentifiedMod>, channel: Channel): CheckReport =
+        check(instance, mods, ChannelChoice(channel))
 
-        // One batched call for every jar Modrinth knows by hash.
+    suspend fun check(instance: Instance, mods: List<IdentifiedMod>, channels: ChannelChoice): CheckReport {
+        val mc = instance.minecraftVersion
+            ?: return CheckReport(instance, channels.default, emptyList(), skippedReason = "Minecraft version unknown")
+        fun channelOf(m: IdentifiedMod) = channels.forMod(m.mod.metadata.id)
+        val queries = Channel.entries.associateWith { UpdateQuery(mc, instance.loader, it) }
+
+        // One batched call per channel in use for every jar Modrinth knows by hash.
         val hashed = mods.filter { (it.identification as? Identification.Identified)?.modrinthVersion != null }
-        var batchError: SourceError? = null
-        val byHash: Map<String, ModVersion> = if (modrinth == null || hashed.isEmpty()) emptyMap() else {
-            when (val r = modrinth.latestByHash(hashed.map { it.mod.hashes.sha1 }, query)) {
-                is SourceResult.Ok -> r.value
-                is SourceResult.Err -> emptyMap<String, ModVersion>().also { batchError = r.error }
+        val batches: Map<Channel, Batch> = hashed.groupBy(::channelOf).mapValues { (ch, group) ->
+            if (modrinth == null) Batch(emptyMap(), null)
+            else when (val r = modrinth.latestByHash(group.map { it.mod.hashes.sha1 }, queries.getValue(ch))) {
+                is SourceResult.Ok -> Batch(r.value, null)
+                is SourceResult.Err -> Batch(emptyMap(), r.error)
             }
         }
 
         val checks = mods.map { identified ->
+            val ch = channelOf(identified)
             when (val id = identified.identification) {
-                Identification.Unknown -> ModCheck(identified.mod, CheckStatus.UNKNOWN)
-                is Identification.Identified -> checkOne(identified.mod, id, query, byHash, batchError)
+                Identification.Unknown -> ModCheck(identified.mod, CheckStatus.UNKNOWN, channel = ch)
+                is Identification.Identified -> {
+                    val batch = batches[ch] ?: Batch(emptyMap(), null)
+                    checkOne(identified.mod, id, queries.getValue(ch), batch.byHash, batch.error).copy(channel = ch)
+                }
             }
         }
-        return CheckReport(instance, channel, checks)
+        return CheckReport(instance, channels.default, checks)
     }
+
+    private class Batch(val byHash: Map<String, ModVersion>, val error: SourceError?)
 
     private suspend fun checkOne(
         mod: ModFile,

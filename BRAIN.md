@@ -87,6 +87,7 @@ Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
 - 2026-11-27 — `FabricModMetadata.icon` (string or size map; map → smallest ≥ 64 px, else largest) + `ModReader.readIcon` (≤ 1 MB, null on any problem); app decodes with Skia and caches per jar+path.
 - 2026-11-27 — Mod list: rows sorted update → failed → no fit → unknown → up to date, then name; badge = source of the latest version, else first known source (GitHub → Modrinth → CurseForge), else "No source". Status colours: update = accent, up to date = good, no fit = warn, failed = bad, unknown = secondary.
 - 2026-11-27 — Check results cached per instance (by game folder) for the app session; failures aren't cached; "Check again" forces a new check. Channel fixed to Stable until the toggle task.
+- 2026-11-27 — Channels: `core/check/ChannelChoice` (global default + overrides by Fabric mod id); `UpdateChecker`/`InstanceChecker` take it (single-`Channel` overloads kept for the CLI); one Modrinth hash batch per channel in use; `ModCheck.channel` records what each mod used. Overrides are global across instances and survive a default change ("Always Stable"). In memory for the app session only — no settings store yet. App cache key = game folder + choice; a channel change on the shown instance keeps the old rows with a thin progress bar (`Loaded.refreshing`).
 
 ## Conventions
 - Commits: `type: summary` — `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `session`.

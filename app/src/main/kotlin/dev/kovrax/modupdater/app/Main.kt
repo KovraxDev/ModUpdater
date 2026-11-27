@@ -28,14 +28,17 @@ import dev.kovrax.modupdater.app.instances.InstancesState
 import dev.kovrax.modupdater.app.instances.Sidebar
 import dev.kovrax.modupdater.app.instances.isSupported
 import dev.kovrax.modupdater.app.instances.summary
+import dev.kovrax.modupdater.app.mods.ChannelSwitch
 import dev.kovrax.modupdater.app.mods.ModList
 import dev.kovrax.modupdater.app.mods.ModListModel
 import dev.kovrax.modupdater.app.mods.ModListState
 import dev.kovrax.modupdater.app.mods.countsLine
 import dev.kovrax.modupdater.core.AppInfo
+import dev.kovrax.modupdater.core.check.ChannelChoice
 import dev.kovrax.modupdater.core.check.InstanceChecker
 import dev.kovrax.modupdater.core.instance.Instance
 import dev.kovrax.modupdater.core.instance.InstanceScanner
+import dev.kovrax.modupdater.core.source.Channel
 
 fun main() = application {
     Window(
@@ -47,7 +50,7 @@ fun main() = application {
         val model = remember { InstancesModel(scope, scan = { InstanceScanner.forThisMachine().scan() }) }
         val mods = remember {
             val checker = InstanceChecker.create(githubToken = System.getenv("GITHUB_TOKEN")?.takeIf { it.isNotBlank() })
-            ModListModel(scope, check = checker::check)
+            ModListModel(scope, check = { instance, channels -> checker.check(instance, channels) })
         }
         LaunchedEffect(Unit) { model.refresh() }
         LaunchedEffect(model.selected) { mods.show(model.selected) }
@@ -55,6 +58,7 @@ fun main() = application {
             MainScreen(
                 model.state, model.selected, mods.state,
                 onSelect = model::select, onRefresh = model::refresh, onCheckAgain = mods::refresh,
+                channels = mods.channels, onDefaultChannel = mods::setDefaultChannel, onModChannel = mods::setModChannel,
             )
         }
     }
@@ -68,12 +72,17 @@ internal fun MainScreen(
     onSelect: (Instance) -> Unit,
     onRefresh: () -> Unit,
     onCheckAgain: () -> Unit,
+    channels: ChannelChoice = ChannelChoice.STABLE,
+    onDefaultChannel: (Channel) -> Unit = {},
+    onModChannel: (String, Channel?) -> Unit = { _, _ -> },
 ) {
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Row {
             Sidebar(state, selected, onSelect, onRefresh)
             Box(Modifier.weight(1f).fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 28.dp)) {
-                if (selected != null) InstanceDetail(selected, modState, onCheckAgain) else NothingSelected(state)
+                if (selected != null) {
+                    InstanceDetail(selected, modState, onCheckAgain, channels, onDefaultChannel, onModChannel)
+                } else NothingSelected(state)
             }
         }
     }
@@ -81,7 +90,14 @@ internal fun MainScreen(
 
 /** Header for the selected instance, then its mods. */
 @Composable
-private fun InstanceDetail(instance: Instance, modState: ModListState, onCheckAgain: () -> Unit) {
+private fun InstanceDetail(
+    instance: Instance,
+    modState: ModListState,
+    onCheckAgain: () -> Unit,
+    channels: ChannelChoice,
+    onDefaultChannel: (Channel) -> Unit,
+    onModChannel: (String, Channel?) -> Unit,
+) {
     Column {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -96,11 +112,15 @@ private fun InstanceDetail(instance: Instance, modState: ModListState, onCheckAg
                 }
             }
             if (instance.isSupported) {
-                TextButton(onClick = onCheckAgain, enabled = modState !is ModListState.Loading) { Text("Check again") }
+                val busy = modState is ModListState.Loading || (modState as? ModListState.Loaded)?.refreshing == true
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ChannelSwitch(channels.default, onDefaultChannel, enabled = !busy)
+                    TextButton(onClick = onCheckAgain, enabled = !busy) { Text("Check again") }
+                }
             }
         }
         Spacer(Modifier.height(20.dp))
-        ModList(modState)
+        ModList(modState, defaultChannel = channels.default, onModChannel = onModChannel)
     }
 }
 

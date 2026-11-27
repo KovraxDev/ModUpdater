@@ -39,11 +39,13 @@ class InstanceChecker(
     private val knownListProblems: List<String> = emptyList(),
     private val readFolder: (Path) -> List<ModReadResult> = ModReader::readFolder,
 ) {
-    suspend fun check(instance: Instance, channel: Channel): InstanceCheckResult {
+    suspend fun check(instance: Instance, channel: Channel): InstanceCheckResult = check(instance, ChannelChoice(channel))
+
+    suspend fun check(instance: Instance, channels: ChannelChoice): InstanceCheckResult {
         val read = readFolder(instance.modsDir)
         val mods = read.filterIsInstance<ModReadResult.Success>().map { it.mod }
         val idReport = identifier.identify(mods)
-        val report = checker.check(instance, idReport.mods, channel)
+        val report = checker.check(instance, idReport.mods, channels)
         return InstanceCheckResult(
             report = report,
             identified = idReport.mods,

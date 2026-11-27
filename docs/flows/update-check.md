@@ -2,7 +2,8 @@
 
 `core/check/UpdateChecker` — step D of `update-flow.md`. Read-only. Sources in BRAIN order
 GitHub → Modrinth (CurseForge not wired yet). Jars Modrinth matched by hash are checked in **one**
-batched `version_files/update` call for the whole folder.
+batched `version_files/update` call per channel in use (usually one). Each mod is checked on its
+own channel: `ChannelChoice` = global default + per-mod overrides by mod id.
 
 The whole read → identify → check run for one instance is `core/check/InstanceChecker` — the CLI
 `check` command and the app's mod list both call it.

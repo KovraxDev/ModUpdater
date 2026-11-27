@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +43,7 @@ import dev.kovrax.modupdater.app.AppTheme
 import dev.kovrax.modupdater.app.Design
 import dev.kovrax.modupdater.core.check.CheckStatus
 import dev.kovrax.modupdater.core.mod.ModReader
+import dev.kovrax.modupdater.core.source.Channel
 import dev.kovrax.modupdater.core.source.SourceKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,7 +52,12 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** The list body for one instance: loading, problem messages, or the rows. */
 @Composable
-fun ModList(state: ModListState, modifier: Modifier = Modifier) {
+fun ModList(
+    state: ModListState,
+    modifier: Modifier = Modifier,
+    defaultChannel: Channel = Channel.STABLE,
+    onModChannel: (modId: String, Channel?) -> Unit = { _, _ -> },
+) {
     Box(modifier.fillMaxSize()) {
         when (state) {
             ModListState.Idle -> Unit
@@ -72,7 +80,9 @@ fun ModList(state: ModListState, modifier: Modifier = Modifier) {
                         contentPadding = PaddingValues(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        items(state.rows, key = { it.jar.toString() }) { ModRowItem(it) }
+                        items(state.rows, key = { it.jar.toString() }) { row ->
+                            ModRowItem(row, defaultChannel) { onModChannel(row.modId, it) }
+                        }
                         if (state.unreadable > 0) {
                             item(key = "unreadable") {
                                 val n = state.unreadable
@@ -84,6 +94,9 @@ fun ModList(state: ModListState, modifier: Modifier = Modifier) {
                                 )
                             }
                         }
+                    }
+                    if (state.refreshing) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopCenter))
                     }
                 }
         }
@@ -103,7 +116,7 @@ fun ModListState.Loaded.countsLine(): String =
     }
 
 @Composable
-private fun ModRowItem(row: ModRow) {
+private fun ModRowItem(row: ModRow, defaultChannel: Channel, onChannel: (Channel?) -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val color by animateColorAsState(
@@ -124,7 +137,9 @@ private fun ModRowItem(row: ModRow) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(8.dp))
+            ChannelChip(row, defaultChannel, hovered, onChannel)
+            Spacer(Modifier.width(8.dp))
             SourceBadge(row.source)
             Spacer(Modifier.width(16.dp))
             StatusLabel(row.status, Modifier.width(150.dp))

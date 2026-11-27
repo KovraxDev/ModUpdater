@@ -9,10 +9,12 @@ import dev.kovrax.modupdater.app.instances.instance
 import dev.kovrax.modupdater.app.mods.IconCache
 import dev.kovrax.modupdater.app.mods.ModListState
 import dev.kovrax.modupdater.app.mods.ModRow
+import dev.kovrax.modupdater.core.check.ChannelChoice
 import dev.kovrax.modupdater.core.check.CheckStatus
 import dev.kovrax.modupdater.core.instance.Launcher
 import dev.kovrax.modupdater.core.instance.ModLoader
 import dev.kovrax.modupdater.core.instance.ScanProblem
+import dev.kovrax.modupdater.core.source.Channel
 import dev.kovrax.modupdater.core.source.SourceKind
 import org.jetbrains.skia.Color
 import org.jetbrains.skia.EncodedImageFormat
@@ -95,6 +97,27 @@ class RenderPreviewTest {
             unreadable = 1,
         )
         render("main") { MainScreen(instances, sample[1], mods, {}, {}, {}) }
+    }
+
+    @Test
+    fun `beta channel with a pinned mod, rechecking`() {
+        val mods = ModListState.Loaded(
+            listOf(
+                row("Skyblocker", "mc26.1.2-0.24.7", "mc26.2-0.25.0-beta.2", SourceKind.MODRINTH, CheckStatus.UPDATE_AVAILABLE)
+                    .copy(channel = Channel.BETA),
+                row("SkyHanni", "9.5.0", "9.5.0", SourceKind.GITHUB, CheckStatus.UP_TO_DATE)
+                    .copy(channel = Channel.STABLE, pinned = Channel.STABLE),
+                row("Firmament", "41.2.0", "41.2.0", SourceKind.MODRINTH, CheckStatus.UP_TO_DATE).copy(channel = Channel.BETA),
+            ),
+            unreadable = 0,
+            refreshing = true,
+        )
+        render("main-beta") {
+            MainScreen(
+                instances, sample[1], mods, {}, {}, {},
+                channels = ChannelChoice(Channel.BETA, mapOf("skyhanni" to Channel.STABLE)),
+            )
+        }
     }
 
     @Test

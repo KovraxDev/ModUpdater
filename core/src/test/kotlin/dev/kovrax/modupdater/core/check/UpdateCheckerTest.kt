@@ -23,6 +23,7 @@ import dev.kovrax.modupdater.core.source.UpdateSource
 import dev.kovrax.modupdater.core.source.VersionFile
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -62,8 +63,10 @@ class UpdateCheckerTest {
     private class FakeSource(val answers: Map<String, SourceResult<ModVersion?>>) : UpdateSource {
         override val kind = SourceKind.GITHUB
         val asked = mutableListOf<String>()
+        val channels = mutableMapOf<String, Channel>()
         override suspend fun latest(projectId: String, query: UpdateQuery): SourceResult<ModVersion?> {
             asked += projectId
+            channels[projectId] = query.channel
             return answers[projectId] ?: SourceResult.Ok(null)
         }
     }
@@ -220,5 +223,47 @@ class UpdateCheckerTest {
         assertEquals(SourceKind.MODRINTH, report.of("odin").latest?.source)
         assertEquals("0.4.1", report.of("ghonly").latest?.versionNumber, "no other source: GitHub pick kept")
         assertEquals("0.4.1", report.of("nofit").latest?.versionNumber, "Modrinth had nothing: GitHub pick kept")
+    }
+
+    @Test
+    fun `per-mod channel overrides - each mod asked on its own channel, one hash batch per channel`() = runTest {
+        val github = FakeSource(emptyMap())
+        val bodies = mutableListOf<String>()
+        val mr = ModrinthSource(
+            CoreHttp.create(MockEngine { request ->
+                if (request.url.encodedPath.endsWith("/version_files/update")) bodies += request.body.toByteArray().decodeToString()
+                respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }),
+            baseUrl = "https://api.test/v2",
+        )
+        val hit = version(SourceKind.MODRINTH, "P", "1.0.0")
+        val mods = listOf(
+            identified(mod("stable"), ModSources(github = "a/stable", modrinth = "P1"), hashHit = hit),
+            identified(mod("beta"), ModSources(github = "a/beta", modrinth = "P2"), hashHit = hit),
+            identified(mod("beta2"), ModSources(modrinth = "P3"), hashHit = hit),
+            IdentifiedMod(mod("mystery"), Identification.Unknown),
+        )
+        val choice = ChannelChoice(Channel.BETA, mapOf("stable" to Channel.STABLE))
+
+        val report = UpdateChecker(github, mr).check(instance, mods, choice)
+
+        assertEquals(Channel.BETA, report.channel)
+        assertEquals(Channel.STABLE, report.of("stable").channel)
+        assertEquals(Channel.BETA, report.of("beta").channel)
+        assertEquals(Channel.BETA, report.of("mystery").channel)
+        assertEquals(mapOf("a/stable" to Channel.STABLE, "a/beta" to Channel.BETA), github.channels.toMap())
+        assertEquals(2, bodies.size, "one batch per channel")
+        val stableBody = bodies.single { "sha1-stable" in it }
+        val betaBody = bodies.single { "sha1-beta" in it }
+        assertTrue("sha1-beta2" in betaBody && "\"beta\"" in betaBody)
+        assertTrue("\"beta\"" !in stableBody.substringAfter("version_types"))
+    }
+
+    @Test
+    fun `channel choice overrides stay when the default changes and can be cleared`() {
+        val c = ChannelChoice().withOverride("a", Channel.STABLE).copy(default = Channel.BETA)
+        assertEquals(Channel.STABLE, c.forMod("a"))
+        assertEquals(Channel.BETA, c.forMod("b"))
+        assertEquals(Channel.BETA, c.withOverride("a", null).forMod("a"))
     }
 }
