@@ -62,6 +62,10 @@ Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
 - 2026-11-27 — GitHub cache: `ResponseCache` (memory or one JSON file per URL); answers < 30 min old reused with no request, older ones revalidated by ETag — an unauthenticated 304 still costs one of the 60/hour.
 - 2026-11-27 — GitHub jar picked by file name (`AssetPicker`): skip `-sources`/`-dev`/`-javadoc` and other loaders; exact MC version > `1.21.x` > `1.21` > no version; tag/title used when file names have none.
 - 2026-11-27 — `VersionFile.sha256` added — GitHub asset `digest` is `sha256:<hex>`; download check will hash SHA-256 for GitHub files.
+- 2026-11-27 — `ModIdentifier` hashes *every* jar in one Modrinth call before the steps (known mods too) — one request per folder, and the hash match gives the exact installed version.
+- 2026-11-27 — Identification keeps every source it found (`ModSources` github/modrinth/curseforge), plus `IdentifiedBy` for the step that hit — the updater applies the GitHub → Modrinth → CurseForge order later.
+- 2026-11-27 — GitHub link step reads `contact.sources`, then `homepage`, then `issues` — many mods only set one of them.
+- 2026-11-27 — Known list and user links are `fun interface`s (`KnownMods`, `UserLinks`) — loading/saving comes in later tasks; tests use plain maps.
 
 ## Conventions
 - Commits: `type: summary` — `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `session`.

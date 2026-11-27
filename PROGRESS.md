@@ -3,13 +3,13 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] `ModIdentifier` pipeline (metadata → known list → Modrinth → GitHub → Unknown)
+- [ ] Known-mods list `known-mods.json` with first 10 Skyblock mods
 
 ## Next
-- [ ] Known-mods list `known-mods.json` with first 10 Skyblock mods
 - [ ] CLI command: scan an instance and print current vs latest
 
 ## Done
+- [x] `ModIdentifier` pipeline: known list → Modrinth hash (batched) → GitHub link → user link → Unknown (`core/identify/`)
 - [x] GitHub source: latest release + correct jar asset, ETag + freshness cache (`core/source/`)
 - [x] Modrinth source: hash lookup + latest version by MC version/loader/channel (`core/source/`)
 - [x] `InstanceScanner`: Modrinth App (SQLite), CurseForge, ATLauncher auto-found; MultiMC via added folder
@@ -28,7 +28,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [x] `InstanceScanner`: Modrinth App, CurseForge App, MultiMC, ATLauncher
 - [x] Modrinth source: hash lookup + latest version by MC version/loader/channel
 - [x] GitHub source: latest release + correct jar asset, with caching
-- [ ] `ModIdentifier` pipeline (metadata → known list → Modrinth → GitHub → Unknown)
+- [x] `ModIdentifier` pipeline (metadata → known list → Modrinth → GitHub → Unknown)
 - [ ] Known-mods list `known-mods.json` with first 10 Skyblock mods
 - [ ] CLI command: scan an instance and print current vs latest
 
@@ -73,6 +73,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [ ] CurseForge: apply for an API key or stay check-only?
 
 ## Backlog (ideas and bugs not being worked on)
+- User links: save/load store (JSON in app data) — `UserLinks` is only an interface so far
 - GitHub: only the newest 30 releases are checked — page further if a mod spams releases for other MC versions
 - GitHub: download verify must hash SHA-256 (asset `digest`); `Hashing` only does SHA-1/512 today
 - Modrinth: chunk very large hash batches (no documented limit; fine for normal mods folders)
