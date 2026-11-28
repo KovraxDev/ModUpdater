@@ -10,6 +10,8 @@ import dev.kovrax.modupdater.app.mods.IconCache
 import dev.kovrax.modupdater.app.mods.ModListState
 import dev.kovrax.modupdater.app.mods.ModRow
 import dev.kovrax.modupdater.app.mods.RowNote
+import dev.kovrax.modupdater.app.mods.RowActions
+import dev.kovrax.modupdater.core.identify.SourceLink
 import dev.kovrax.modupdater.app.mods.UpdateRun
 import dev.kovrax.modupdater.app.mods.PendingConfirm
 import dev.kovrax.modupdater.core.backup.BackedUpFile
@@ -121,6 +123,29 @@ class RenderPreviewTest {
             unreadable = 1,
         )
         render("main") { MainScreen(instances, sample[1], mods, {}, {}, {}) }
+    }
+
+    @Test
+    fun `no-fit rows - keep, link a source box open, kept and linked rows`() {
+        val mods = ModListState.Loaded(
+            listOf(
+                row("SkyblockAddons", "1.4.0", null, SourceKind.MODRINTH, CheckStatus.NO_COMPATIBLE_VERSION)
+                    .copy(note = RowNote("Moved on to MC 26.3 — no 26.2 build", true)),
+                row("Odin", "0.4.1", null, SourceKind.MODRINTH, CheckStatus.INCOMPATIBLE)
+                    .copy(needsMinecraft = "26.3", note = RowNote("No 26.2 build on Modrinth or GitHub", true)),
+                row("some-private-mod", "1.0", null, null, CheckStatus.UNKNOWN),
+                row("Fabric API", "0.140.0+26.2", "0.140.0+26.2", SourceKind.MODRINTH, CheckStatus.UP_TO_DATE),
+                row("SkyBlock PV", "2.0.1", null, SourceKind.GITHUB, CheckStatus.NO_COMPATIBLE_VERSION)
+                    .copy(keptFor = "26.2", linked = true),
+            ),
+            unreadable = 0,
+        )
+        render("mods-no-fit") {
+            MainScreen(
+                instances, sample[1], mods, {}, {}, {},
+                rowActions = RowActions(startEditing = Triple("odin", "curseforge.com/minecraft/mc-mods/odin", SourceLink.HINT)),
+            )
+        }
     }
 
     @Test

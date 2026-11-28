@@ -49,6 +49,8 @@ import dev.kovrax.modupdater.app.mods.countsLine
 import dev.kovrax.modupdater.core.AppInfo
 import dev.kovrax.modupdater.core.check.ChannelChoice
 import dev.kovrax.modupdater.core.check.InstanceChecker
+import dev.kovrax.modupdater.core.identify.UserChoices
+import dev.kovrax.modupdater.app.mods.RowActions
 import dev.kovrax.modupdater.core.instance.Instance
 import dev.kovrax.modupdater.core.instance.InstanceScanner
 import dev.kovrax.modupdater.core.source.Channel
@@ -62,7 +64,11 @@ fun main() = application {
         val scope = rememberCoroutineScope()
         val model = remember { InstancesModel(scope, scan = { InstanceScanner.forThisMachine().scan() }) }
         val mods = remember {
-            val checker = InstanceChecker.create(githubToken = System.getenv("GITHUB_TOKEN")?.takeIf { it.isNotBlank() })
+            val choices = UserChoices()
+            val checker = InstanceChecker.create(
+                githubToken = System.getenv("GITHUB_TOKEN")?.takeIf { it.isNotBlank() },
+                userLinks = choices,
+            )
             val backups = BackupManager()
             val games = WindowsGameProcesses()
             val updater = Updater(backups)
@@ -75,6 +81,7 @@ fun main() = application {
                 findGames = { RunningGames.find(it, games.javaProcesses()) },
                 closeGame = { games.requestClose(it.process.pid) && games.awaitExit(it.process.pid, Duration.ofSeconds(60)) },
                 launch = games::start,
+                choices = choices,
             )
         }
         LaunchedEffect(Unit) { model.refresh() }
@@ -88,6 +95,7 @@ fun main() = application {
                     mods.run, mods.lastBackup, mods::updateAll, mods::rollBack, mods::dismissRun,
                     canRelaunch = mods.relaunch != null, onCloseGame = mods::closeRunningGame, onRelaunch = mods::relaunchGame,
                 ),
+                rowActions = RowActions(mods::keep, mods::undoKeep, mods::linkSource, mods::unlink),
             )
         }
     }
@@ -105,6 +113,7 @@ internal fun MainScreen(
     onDefaultChannel: (Channel) -> Unit = {},
     onModChannel: (String, Channel?) -> Unit = { _, _ -> },
     update: UpdateUi = UpdateUi(),
+    rowActions: RowActions = RowActions(),
 ) {
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Row {
@@ -112,7 +121,7 @@ internal fun MainScreen(
             Box(Modifier.weight(1f).fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 28.dp)) {
                 if (selected != null) {
                     InstanceDetail(
-                        selected, modState, onCheckAgain, channels, onDefaultChannel, onModChannel, update,
+                        selected, modState, onCheckAgain, channels, onDefaultChannel, onModChannel, update, rowActions,
                     )
                 } else NothingSelected(state)
             }
@@ -143,6 +152,7 @@ private fun InstanceDetail(
     onDefaultChannel: (Channel) -> Unit,
     onModChannel: (String, Channel?) -> Unit,
     update: UpdateUi,
+    rowActions: RowActions,
 ) {
     var confirm by remember(instance.gameDir) { mutableStateOf(update.startConfirm) }
     fun ask(what: PendingConfirm) {
@@ -198,7 +208,7 @@ private fun InstanceDetail(
             onCloseGame = update.onCloseGame,
             onRelaunch = update.onRelaunch,
         )
-        ModList(modState, defaultChannel = channels.default, onModChannel = onModChannel)
+        ModList(modState, defaultChannel = channels.default, onModChannel = onModChannel, actions = rowActions)
     }
 }
 

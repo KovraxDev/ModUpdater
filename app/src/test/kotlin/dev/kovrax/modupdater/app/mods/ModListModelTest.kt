@@ -35,6 +35,10 @@ import kotlin.io.path.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import dev.kovrax.modupdater.core.identify.SourceLink
+import dev.kovrax.modupdater.core.identify.UserChoices
 
 internal fun modFile(id: String, version: String = "1.0.0", name: String? = null, icon: String? = null) = ModFile(
     Path("/mods/$id.jar"),
@@ -114,8 +118,82 @@ class ModRowsTest {
 }
 
 class ModListModelTest {
-    private fun model(scope: TestScope, check: suspend (Instance, ChannelChoice) -> InstanceCheckResult) =
-        ModListModel(scope, check, io = StandardTestDispatcher(scope.testScheduler))
+    private fun model(
+        scope: TestScope,
+        choices: UserChoices = UserChoices(null),
+        check: suspend (Instance, ChannelChoice) -> InstanceCheckResult,
+    ) = ModListModel(scope, check, io = StandardTestDispatcher(scope.testScheduler), choices = choices)
+
+    @Test
+    fun `keep a no-fit mod - calm row, sorted with up to date, undo brings the warning back`() = runTest {
+        val inst = instance("A", mc = "26.2")
+        val choices = UserChoices(null)
+        var calls = 0
+        val m = model(this, choices) { i, _ ->
+            calls++
+            result(
+                i,
+                listOf(
+                    ModCheck(modFile("odin", "0.3.6", "Odin"), CheckStatus.NO_COMPATIBLE_VERSION, newestMinecraft = "26.3") to
+                        found(ModSources(modrinth = "ODIN")),
+                    ModCheck(modFile("fapi", name = "Fabric API"), CheckStatus.UP_TO_DATE) to found(ModSources(modrinth = "P")),
+                ),
+            )
+        }
+        m.show(inst); advanceUntilIdle()
+        val odin = assertIs<ModListState.Loaded>(m.state).rows.first()
+        assertEquals(listOf(RowAction.KEEP, RowAction.LINK), rowActions(odin))
+
+        m.keep(odin)
+        val kept = assertIs<ModListState.Loaded>(m.state)
+        assertEquals(listOf("Fabric API", "Odin"), kept.rows.map { it.name }, "kept sorts with up to date")
+        val keptOdin = kept.rows.last()
+        assertEquals(RowNote("Kept — no 26.2 build", false), keptOdin.shownNote)
+        assertEquals(listOf(RowAction.UNDO_KEEP), rowActions(keptOdin))
+        assertEquals("1 up to date · 1 kept", kept.countsLine())
+        assertTrue(choices.isKept("odin", "0.3.6", "26.2"))
+        assertEquals(1, calls, "keep needs no new check")
+
+        m.show(null); m.show(inst); advanceUntilIdle()
+        assertTrue(assertIs<ModListState.Loaded>(m.state).rows.last().kept, "cached rows re-marked")
+
+        m.undoKeep(keptOdin)
+        val back = assertIs<ModListState.Loaded>(m.state).rows.first()
+        assertEquals("Odin", back.name)
+        assertEquals(RowNote("Moved on to MC 26.3 — no 26.2 build", true), back.shownNote)
+    }
+
+    @Test
+    fun `link a source - bad links explain, a good one is saved and every instance is checked again`() = runTest {
+        val a = instance("A", mc = "26.2")
+        val b = instance("B", mc = "26.2")
+        val choices = UserChoices(null)
+        val checked = mutableListOf<String>()
+        val m = model(this, choices) { i, _ ->
+            checked += i.name
+            result(i, listOf(ModCheck(modFile("odin"), CheckStatus.NO_COMPATIBLE_VERSION) to found(ModSources(modrinth = "ODIN"))))
+        }
+        m.show(b); advanceUntilIdle()
+        m.show(a); advanceUntilIdle()
+        val row = assertIs<ModListState.Loaded>(m.state).rows.single()
+
+        assertEquals(SourceLink.HINT, m.linkSource(row, "https://curseforge.com/x"))
+        assertEquals(null, choices.find("odin"))
+
+        assertNull(m.linkSource(row, "https://github.com/fork/odin-262"))
+        advanceUntilIdle()
+        assertEquals(ModSources(github = "fork/odin-262"), choices.find("odin"))
+        val linked = assertIs<ModListState.Loaded>(m.state).rows.single()
+        assertTrue(linked.linked)
+        assertEquals(listOf(RowAction.KEEP, RowAction.UNLINK), rowActions(linked))
+
+        m.show(b); advanceUntilIdle()
+        assertEquals(listOf("B", "A", "A", "B"), checked, "cache dropped: B is checked again too")
+
+        m.unlink(linked); advanceUntilIdle()
+        assertNull(choices.find("odin"))
+        assertEquals(false, assertIs<ModListState.Loaded>(m.state).rows.single().linked)
+    }
 
     @Test
     fun `checks a supported instance and caches the result`() = runTest {
