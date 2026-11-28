@@ -98,7 +98,8 @@ private fun print(report: CheckReport) {
             c.currentVersion.take(26),
             c.latest?.versionNumber?.take(26) ?: "-",
             c.latest?.source?.name?.lowercase() ?: "-",
-            label(c.status) + c.needsMinecraft?.let { " (needs MC $it)" }.orEmpty() + c.errors.takeIf { it.isNotEmpty() }?.joinToString("; ", " (", ")") { describe(it) }.orEmpty(),
+            label(c.status) + c.needsMinecraft?.let { " (needs MC $it)" }.orEmpty() +
+                c.newestMinecraft?.let { " (newest build: MC $it)" }.orEmpty() + c.errors.takeIf { it.isNotEmpty() }?.joinToString("; ", " (", ")") { describe(it) }.orEmpty(),
         ))
     }
     val counts = report.mods.groupingBy { it.status }.eachCount()

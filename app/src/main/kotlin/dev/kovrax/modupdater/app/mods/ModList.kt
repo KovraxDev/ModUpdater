@@ -130,13 +130,25 @@ private fun ModRowItem(row: ModRow, defaultChannel: Channel, onChannel: (Channel
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(row.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    versionsText(row),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AppTheme.colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row {
+                    Text(
+                        versionsText(row),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppTheme.colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    row.note?.let { note ->
+                        Text(
+                            "  ·  ${note.text}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (note.warn) AppTheme.colors.warn else AppTheme.colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             Spacer(Modifier.width(8.dp))
             ChannelChip(row, defaultChannel, hovered, onChannel)

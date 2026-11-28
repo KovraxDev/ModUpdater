@@ -78,32 +78,74 @@ class UpdateCheckerTest {
 
     private val requests = mutableListOf<String>()
 
-    /** Modrinth whose batch endpoint answers [batch] (raw JSON map) and project list answers [lists]. */
-    private fun modrinth(batch: String = "{}", lists: Map<String, String> = emptyMap(), batchStatus: HttpStatusCode = HttpStatusCode.OK) =
-        ModrinthSource(
-            CoreHttp.create(MockEngine { request ->
-                val path = request.url.encodedPath
-                requests += path
-                val json = when {
-                    path.endsWith("/version_files/update") -> if (batchStatus == HttpStatusCode.OK) batch else "{}"
-                    else -> lists.entries.firstOrNull { path.contains("/project/${it.key}/") }?.value ?: "[]"
-                }
-                val status = if (path.endsWith("/version_files/update")) batchStatus else HttpStatusCode.OK
-                respond(json, status, headersOf(HttpHeaders.ContentType, "application/json"))
-            }),
-            baseUrl = "https://api.test/v2",
-        )
+    /**
+     * Modrinth whose batch endpoint answers [batch] (raw JSON map) and project list answers [lists], both for
+     * this MC version. Calls without a game version (newest on any MC) answer [newest] / [newestLists].
+     */
+    private fun modrinth(
+        batch: String = "{}", lists: Map<String, String> = emptyMap(), batchStatus: HttpStatusCode = HttpStatusCode.OK,
+        newest: String = "{}", newestLists: Map<String, String> = emptyMap(),
+    ) = ModrinthSource(
+        CoreHttp.create(MockEngine { request ->
+            val path = request.url.encodedPath
+            val isBatch = path.endsWith("/version_files/update")
+            val anyMc = if (isBatch) "game_versions" !in request.body.toByteArray().decodeToString()
+            else request.url.parameters["game_versions"] == null
+            requests += path + if (anyMc) " (any MC)" else ""
+            val json = when {
+                isBatch && anyMc -> newest
+                isBatch -> if (batchStatus == HttpStatusCode.OK) batch else "{}"
+                else -> (if (anyMc) newestLists else lists).entries.firstOrNull { path.contains("/project/${it.key}/") }?.value ?: "[]"
+            }
+            val status = if (isBatch && !anyMc) batchStatus else HttpStatusCode.OK
+            respond(json, status, headersOf(HttpHeaders.ContentType, "application/json"))
+        }),
+        baseUrl = "https://api.test/v2",
+    )
 
-    private fun mrVersion(project: String, number: String, sha1: String) = """
+    private fun mrVersion(
+        project: String, number: String, sha1: String,
+        mc: String = "26.2", published: String = "2026-11-01T00:00:00Z",
+    ) = """
         {"id": "mr-$project-$number", "project_id": "$project", "version_number": "$number", "version_type": "release",
-         "date_published": "2026-11-01T00:00:00Z", "game_versions": ["26.2"], "loaders": ["fabric"],
+         "date_published": "$published", "game_versions": ["$mc"], "loaders": ["fabric"],
          "files": [{"hashes": {"sha1": "$sha1"}, "url": "https://cdn/$project.jar", "filename": "$project-$number.jar", "primary": true, "size": 1}]}
     """
 
     private fun CheckReport.of(id: String) = mods.single { it.mod.metadata.id == id }
 
     @Test
-    fun `GitHub first, then Modrinth batch by hash, then Modrinth by project`() = runTest {
+    fun `Modrinth first - GitHub only asked when Modrinth has nothing newer`() = runTest {
+        val github = FakeSource(
+            mapOf(
+                "a/both" to SourceResult.Ok(version(SourceKind.GITHUB, "a/both", "3.0.0")),
+                "a/mrolder" to SourceResult.Ok(version(SourceKind.GITHUB, "a/mrolder", "2.1.0")),
+                "a/mrnone" to SourceResult.Ok(version(SourceKind.GITHUB, "a/mrnone", "2.0.0")),
+            ),
+        )
+        val mr = modrinth(
+            batch = """{ "sha1-mrolder": ${mrVersion("P2", "1.5.0", "x")} }""",
+            lists = mapOf("P1" to "[${mrVersion("P1", "2.0.0", "y")}]"),
+        )
+        val hit = { p: String -> version(SourceKind.MODRINTH, p, "1.0.0") }
+        val mods = listOf(
+            identified(mod("both"), ModSources(github = "a/both", modrinth = "P1")),
+            identified(mod("mrolder", "2.0.0"), ModSources(github = "a/mrolder", modrinth = "P2"), hashHit = hit("P2")),
+            identified(mod("mrnone"), ModSources(github = "a/mrnone", modrinth = "P3")),
+        )
+
+        val report = UpdateChecker(github, mr).check(instance, mods, Channel.STABLE)
+
+        assertEquals(SourceKind.MODRINTH, report.of("both").latest?.source, "Modrinth wins even when GitHub is newer")
+        assertEquals("2.0.0", report.of("both").latest?.versionNumber)
+        assertEquals(SourceKind.GITHUB, report.of("mrolder").latest?.source, "Modrinth's fit is older than installed")
+        assertEquals("2.1.0", report.of("mrolder").latest?.versionNumber)
+        assertEquals(SourceKind.GITHUB, report.of("mrnone").latest?.source, "no Modrinth fit → GitHub")
+        assertEquals(listOf("a/mrolder", "a/mrnone"), github.asked)
+    }
+
+    @Test
+    fun `Modrinth batch by hash, Modrinth by project, GitHub-only mods`() = runTest {
         val github = FakeSource(
             mapOf(
                 "a/gh-new" to SourceResult.Ok(version(SourceKind.GITHUB, "a/gh-new", "2.0.0")),
@@ -130,24 +172,25 @@ class UpdateCheckerTest {
         assertEquals(CheckStatus.UP_TO_DATE, report.of("ghsame").status, "sha256 match")
         assertEquals(CheckStatus.UP_TO_DATE, report.of("hashed").status)
         assertEquals(CheckStatus.UPDATE_AVAILABLE, report.of("hashednew").status)
-        assertEquals("1.1.0", report.of("byproject").latest?.versionNumber, "GitHub had nothing → Modrinth by project")
+        assertEquals("1.1.0", report.of("byproject").latest?.versionNumber, "Modrinth by project")
         assertEquals(CheckStatus.UNKNOWN, report.of("mystery").status)
-        assertEquals(1, requests.count { it.endsWith("/version_files/update") }, "one batched call")
+        assertEquals(1, requests.count { it.endsWith("/version_files/update") }, "one batched call for this MC")
+        assertEquals(1, requests.count { it.endsWith("/version_files/update (any MC)") }, "one batch for newest-MC notes")
         assertEquals(1, requests.count { "/project/" in it })
-        assertEquals(listOf("a/gh-new", "a/gh-same", "a/no-releases"), github.asked)
+        assertEquals(listOf("a/gh-new", "a/gh-same"), github.asked, "byproject: Modrinth answered, GitHub not asked")
     }
 
     @Test
     fun `a failing source falls through, all failing is FAILED, no fit is NO_COMPATIBLE_VERSION`() = runTest {
         val github = FakeSource(
             mapOf(
-                "a/down" to SourceResult.Err(SourceError.RateLimited(60)),
+                "a/up" to SourceResult.Ok(version(SourceKind.GITHUB, "a/up", "2.0.0")),
                 "a/alsodown" to SourceResult.Err(SourceError.Network("offline")),
             ),
         )
-        val mr = modrinth(lists = mapOf("P1" to "[${mrVersion("P1", "2.0.0", "x")}]"), batchStatus = HttpStatusCode.InternalServerError)
+        val mr = modrinth(batchStatus = HttpStatusCode.InternalServerError)
         val mods = listOf(
-            identified(mod("fallsback"), ModSources(github = "a/down", modrinth = "P1")),
+            identified(mod("fallsback"), ModSources(github = "a/up", modrinth = "P1"), hashHit = version(SourceKind.MODRINTH, "P1", "1.0.0")),
             identified(mod("failed"), ModSources(github = "a/alsodown")),
             identified(mod("batchdown"), ModSources(modrinth = "P9"), hashHit = version(SourceKind.MODRINTH, "P9", "1.0.0")),
             identified(mod("nofit"), ModSources(modrinth = "P2")),
@@ -157,12 +200,57 @@ class UpdateCheckerTest {
 
         val fallsBack = report.of("fallsback")
         assertEquals(CheckStatus.UPDATE_AVAILABLE, fallsBack.status)
-        assertEquals(SourceKind.MODRINTH, fallsBack.latest?.source)
-        assertEquals(listOf<SourceError>(SourceError.RateLimited(60)), fallsBack.errors)
+        assertEquals(SourceKind.GITHUB, fallsBack.latest?.source, "Modrinth batch down → GitHub")
+        assertTrue(fallsBack.errors.single() is SourceError.Http)
         assertEquals(CheckStatus.FAILED, report.of("failed").status)
         assertEquals(CheckStatus.FAILED, report.of("batchdown").status)
         assertTrue(report.of("batchdown").errors.single() is SourceError.Http)
         assertEquals(CheckStatus.NO_COMPATIBLE_VERSION, report.of("nofit").status)
+    }
+
+    @Test
+    fun `newest MC note - moved on, not caught up, or released together`() = runTest {
+        val hit = { p: String -> version(SourceKind.MODRINTH, p, "1.0.0") }
+        val mr = modrinth(
+            // This-MC batch: "stale" and "together" have a 26.2 build; "odin" has none.
+            batch = """{
+                "sha1-stale": ${mrVersion("S", "1.0.0", "sha1-stale", published = "2026-09-01T00:00:00Z")},
+                "sha1-together": ${mrVersion("T", "1.0.0", "sha1-together", published = "2026-11-01T00:00:00Z")},
+                "sha1-backport": ${mrVersion("B", "1.0.0", "sha1-backport", published = "2026-09-01T00:00:00Z")}
+            }""",
+            newest = """{
+                "sha1-odin": ${mrVersion("ODIN", "0.4.1", "o", mc = "26.3")},
+                "sha1-stale": ${mrVersion("S", "2.0.0", "s", mc = "26.3", published = "2026-11-01T00:00:00Z")},
+                "sha1-together": ${mrVersion("T", "1.0.1", "t", mc = "26.3", published = "2026-11-02T00:00:00Z")},
+                "sha1-backport": ${mrVersion("B", "0.9.9", "b", mc = "1.21.1", published = "2026-11-01T00:00:00Z")}
+            }""",
+            newestLists = mapOf("FIRM" to "[${mrVersion("FIRM", "41.2.0", "f", mc = "26.1.2")}]"),
+        )
+        val mods = listOf(
+            identified(mod("odin", "0.3.6"), ModSources(modrinth = "ODIN"), hashHit = hit("ODIN")),
+            identified(mod("stale"), ModSources(modrinth = "S"), hashHit = hit("S")),
+            identified(mod("together"), ModSources(modrinth = "T"), hashHit = hit("T")),
+            identified(mod("backport"), ModSources(modrinth = "B"), hashHit = hit("B")),
+            identified(mod("firmament", "41.2.0"), ModSources(modrinth = "FIRM")),
+        )
+
+        val report = UpdateChecker(FakeSource(emptyMap()), mr).check(instance, mods, Channel.STABLE)
+
+        assertEquals(CheckStatus.NO_COMPATIBLE_VERSION, report.of("odin").status)
+        assertEquals("26.3", report.of("odin").newestMinecraft, "moved on to 26.3")
+        assertEquals(CheckStatus.UP_TO_DATE, report.of("stale").status)
+        assertEquals("26.3", report.of("stale").newestMinecraft, "26.3 builds kept coming for 2 months")
+        assertEquals(null, report.of("together").newestMinecraft, "26.2 and 26.3 builds released a day apart")
+        assertEquals(null, report.of("backport").newestMinecraft, "newest build is a backport for an older MC")
+        assertEquals("26.1.2", report.of("firmament").newestMinecraft, "not caught up yet, from the project list")
+        assertEquals(1, requests.count { it.endsWith("(any MC)") && "version_files" in it })
+    }
+
+    @Test
+    fun `highest MC version skips snapshots`() {
+        assertEquals("1.21.11", UpdateChecker.highestMinecraft(listOf("1.21.2", "1.21.11", "25w14a")))
+        assertEquals("26w14a", UpdateChecker.highestMinecraft(listOf("26w14a")))
+        assertEquals(null, UpdateChecker.highestMinecraft(emptyList()))
     }
 
     @Test
@@ -327,7 +415,9 @@ class UpdateCheckerTest {
         val bodies = mutableListOf<String>()
         val mr = ModrinthSource(
             CoreHttp.create(MockEngine { request ->
-                if (request.url.encodedPath.endsWith("/version_files/update")) bodies += request.body.toByteArray().decodeToString()
+                val body = request.body.toByteArray().decodeToString()
+                // Only this-MC batches; the any-MC batch for newest-MC notes is checked elsewhere.
+                if (request.url.encodedPath.endsWith("/version_files/update") && "game_versions" in body) bodies += body
                 respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             }),
             baseUrl = "https://api.test/v2",

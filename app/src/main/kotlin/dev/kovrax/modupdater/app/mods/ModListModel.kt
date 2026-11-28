@@ -12,6 +12,8 @@ import dev.kovrax.modupdater.core.game.Relaunch
 import dev.kovrax.modupdater.core.game.RunningGame
 import dev.kovrax.modupdater.core.check.CheckStatus
 import dev.kovrax.modupdater.core.check.InstanceCheckResult
+import dev.kovrax.modupdater.core.check.ModCheck
+import dev.kovrax.modupdater.core.mod.LooseVersion
 import dev.kovrax.modupdater.core.identify.Identification
 import dev.kovrax.modupdater.core.instance.Instance
 import dev.kovrax.modupdater.core.source.Channel
@@ -51,7 +53,33 @@ data class ModRow(
     val pinned: Channel? = null,
     /** For [CheckStatus.INCOMPATIBLE]: the MC version the installed jar needs. */
     val needsMinecraft: String? = null,
+    /** Why there's no update / what the mod did instead ("Moved on to MC 26.3"), shown after the versions. */
+    val note: RowNote? = null,
 )
+
+/** [warn] = draw in the warn colour (the user may need to act), else secondary text. */
+data class RowNote(val text: String, val warn: Boolean)
+
+/**
+ * The note under a mod's versions, from the check status and [ModCheck.newestMinecraft]:
+ * no build for this MC (moved on / not caught up / nothing anywhere), or newer builds only for another MC.
+ */
+fun minecraftNote(check: ModCheck, mc: String?): RowNote? {
+    if (mc == null) return null
+    val newest = check.newestMinecraft
+    val newer = newest?.let { n -> LooseVersion.parse(n)?.let { a -> LooseVersion.parse(mc)?.let { b -> a > b } } }
+    return when (check.status) {
+        CheckStatus.NO_COMPATIBLE_VERSION, CheckStatus.INCOMPATIBLE -> when {
+            check.status == CheckStatus.INCOMPATIBLE && check.latest != null -> null
+            newest != null && newer == true -> RowNote("Moved on to MC $newest — no $mc build", warn = true)
+            newest != null -> RowNote("No $mc build yet — newest is for $newest", warn = true)
+            else -> RowNote("No $mc build on Modrinth or GitHub", warn = true)
+        }
+        CheckStatus.UP_TO_DATE ->
+            if (newest != null && newer == true) RowNote("Newer builds are for MC $newest only", warn = false) else null
+        else -> null
+    }
+}
 
 sealed interface ModListState {
     data object Idle : ModListState
@@ -105,6 +133,7 @@ fun InstanceCheckResult.toRows(channels: ChannelChoice = ChannelChoice.STABLE): 
             channel = check.channel,
             pinned = channels.overrides[meta.id],
             needsMinecraft = check.needsMinecraft,
+            note = minecraftNote(check, report.instance.minecraftVersion),
         )
     }.sortedWith(compareBy<ModRow>({ it.status.sortOrder() }, { it.name.lowercase() }))
 }

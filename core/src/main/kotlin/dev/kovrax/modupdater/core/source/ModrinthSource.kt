@@ -67,14 +67,38 @@ class ModrinthSource(
         }
     }
 
+    /**
+     * Newest version for this loader + channel on **any** MC version, per jar SHA-1 — the same batch call
+     * without `game_versions` (verified live 2026-11-28: Modrinth accepts it). Used to tell when a mod
+     * moved on to another MC version.
+     */
+    suspend fun newestAnyMinecraftByHash(sha1s: Collection<String>, loader: ModLoader, channel: Channel): SourceResult<Map<String, ModVersion>> {
+        if (sha1s.isEmpty()) return SourceResult.Ok(emptyMap())
+        val loaders = loaderNames(loader) ?: return unsupported(loader)
+        val body = UpdateAnyRequest(sha1s.map { it.lowercase() }.distinct(), "sha1", loaders, versionTypes(channel))
+        return call(versionMap) {
+            client.post("$baseUrl/version_files/update") {
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+        }
+    }
+
+    /** Newest version of a project for this loader + channel on any MC version. */
+    suspend fun newestAnyMinecraft(projectId: String, loader: ModLoader, channel: Channel): SourceResult<ModVersion?> =
+        newestOf(projectId, loader, channel, minecraftVersion = null)
+
     /** Newest version of a project (id or slug). The list endpoint can't filter by type, so we filter here. */
-    override suspend fun latest(projectId: String, query: UpdateQuery): SourceResult<ModVersion?> {
-        val loaders = loaderNames(query.loader) ?: return unsupported(query.loader)
-        val allowed = versionTypes(query.channel).toSet()
+    override suspend fun latest(projectId: String, query: UpdateQuery): SourceResult<ModVersion?> =
+        newestOf(projectId, query.loader, query.channel, query.minecraftVersion)
+
+    private suspend fun newestOf(projectId: String, loader: ModLoader, channel: Channel, minecraftVersion: String?): SourceResult<ModVersion?> {
+        val loaders = loaderNames(loader) ?: return unsupported(loader)
+        val allowed = versionTypes(channel).toSet()
         val result = call(versionList) {
             client.get("$baseUrl/project/${projectId.encodeURLPathPart()}/version") {
                 parameter("loaders", CoreJson.encodeToString(loaders))
-                parameter("game_versions", CoreJson.encodeToString(listOf(query.minecraftVersion)))
+                if (minecraftVersion != null) parameter("game_versions", CoreJson.encodeToString(listOf(minecraftVersion)))
                 parameter("include_changelog", false)
             }
         }
@@ -154,6 +178,14 @@ private data class UpdateRequest(
     val algorithm: String,
     val loaders: List<String>,
     @SerialName("game_versions") val gameVersions: List<String>,
+    @SerialName("version_types") val versionTypes: List<String>,
+)
+
+@Serializable
+private data class UpdateAnyRequest(
+    val hashes: List<String>,
+    val algorithm: String,
+    val loaders: List<String>,
     @SerialName("version_types") val versionTypes: List<String>,
 )
 

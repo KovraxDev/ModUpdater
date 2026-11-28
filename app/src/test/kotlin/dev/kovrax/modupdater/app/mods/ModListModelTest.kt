@@ -98,6 +98,19 @@ class ModRowsTest {
         )
         assertEquals("1 update · 2 up to date", state.countsLine())
     }
+
+    @Test
+    fun `minecraft note - moved on, not yet, nothing, newer elsewhere`() {
+        fun check(s: CheckStatus, newest: String?, latest: ModVersion? = null) =
+            ModCheck(modFile("odin"), s, latest, newestMinecraft = newest)
+        assertEquals(RowNote("Moved on to MC 26.3 — no 26.2 build", true), minecraftNote(check(CheckStatus.NO_COMPATIBLE_VERSION, "26.3"), "26.2"))
+        assertEquals(RowNote("No 26.2 build yet — newest is for 26.1.2", true), minecraftNote(check(CheckStatus.NO_COMPATIBLE_VERSION, "26.1.2"), "26.2"))
+        assertEquals(RowNote("No 26.2 build on Modrinth or GitHub", true), minecraftNote(check(CheckStatus.INCOMPATIBLE, null), "26.2"))
+        assertEquals(null, minecraftNote(check(CheckStatus.INCOMPATIBLE, null, modVersion(SourceKind.MODRINTH, "1")), "26.2"), "has a fix")
+        assertEquals(RowNote("Newer builds are for MC 26.3 only", false), minecraftNote(check(CheckStatus.UP_TO_DATE, "26.3"), "26.2"))
+        assertEquals(null, minecraftNote(check(CheckStatus.UP_TO_DATE, null), "26.2"))
+        assertEquals(null, minecraftNote(check(CheckStatus.UPDATE_AVAILABLE, "26.3"), "26.2"))
+    }
 }
 
 class ModListModelTest {

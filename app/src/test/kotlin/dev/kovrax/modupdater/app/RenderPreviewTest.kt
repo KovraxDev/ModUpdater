@@ -9,6 +9,7 @@ import dev.kovrax.modupdater.app.instances.instance
 import dev.kovrax.modupdater.app.mods.IconCache
 import dev.kovrax.modupdater.app.mods.ModListState
 import dev.kovrax.modupdater.app.mods.ModRow
+import dev.kovrax.modupdater.app.mods.RowNote
 import dev.kovrax.modupdater.app.mods.UpdateRun
 import dev.kovrax.modupdater.app.mods.PendingConfirm
 import dev.kovrax.modupdater.core.backup.BackedUpFile
@@ -104,14 +105,17 @@ class RenderPreviewTest {
         listOf(sky, firm).forEach { assertNotNull(IconCache.load(it, "assets/${it.fileName.toString().removeSuffix(".jar")}/icon.png")) }
         val mods = ModListState.Loaded(
             listOf(
-                row("Odin", "0.4.1", null, SourceKind.MODRINTH, CheckStatus.INCOMPATIBLE).copy(needsMinecraft = "26.3"),
+                row("Odin", "0.4.1", null, SourceKind.MODRINTH, CheckStatus.INCOMPATIBLE)
+                    .copy(needsMinecraft = "26.3", note = RowNote("No 26.2 build on Modrinth or GitHub", true)),
                 row("Skytils", "2.1.0", "2.0.4", SourceKind.MODRINTH, CheckStatus.INCOMPATIBLE).copy(needsMinecraft = "26.3"),
                 row("Skyblocker", "mc26.1.2-0.24.7", "mc26.2-0.25.0", SourceKind.GITHUB, CheckStatus.UPDATE_AVAILABLE, sky),
                 row("Dynamic FPS", "3.102.5+26.1.2-fabric", "3.103.0+26.2-fabric", SourceKind.MODRINTH, CheckStatus.UPDATE_AVAILABLE),
                 row("SkyHanni", "9.5.0", null, SourceKind.GITHUB, CheckStatus.FAILED),
-                row("Firmament (old)", "41.1.0", null, SourceKind.MODRINTH, CheckStatus.NO_COMPATIBLE_VERSION),
+                row("SkyblockAddons", "1.4.0", null, SourceKind.MODRINTH, CheckStatus.NO_COMPATIBLE_VERSION)
+                    .copy(note = RowNote("Moved on to MC 26.3 — no 26.2 build", true)),
                 row("some-private-mod", "1.0", null, null, CheckStatus.UNKNOWN),
-                row("Firmament", "41.2.0", "41.2.0", SourceKind.MODRINTH, CheckStatus.UP_TO_DATE, firm),
+                row("Firmament", "41.2.0", "41.2.0", SourceKind.MODRINTH, CheckStatus.UP_TO_DATE, firm)
+                    .copy(note = RowNote("Newer builds are for MC 26.3 only", false)),
                 row("Fabric API", "0.140.0+26.2", "0.140.0+26.2", SourceKind.MODRINTH, CheckStatus.UP_TO_DATE),
             ),
             unreadable = 1,

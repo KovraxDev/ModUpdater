@@ -3,6 +3,7 @@ package dev.kovrax.modupdater.core.check
 import dev.kovrax.modupdater.core.identify.Identification
 import dev.kovrax.modupdater.core.identify.IdentifiedMod
 import dev.kovrax.modupdater.core.instance.Instance
+import dev.kovrax.modupdater.core.mod.LooseVersion
 import dev.kovrax.modupdater.core.mod.ModFile
 import dev.kovrax.modupdater.core.source.Channel
 import dev.kovrax.modupdater.core.source.ModVersion
@@ -31,11 +32,17 @@ enum class CheckStatus {
 data class ModCheck(
     val mod: ModFile,
     val status: CheckStatus,
-    /** The newest fitting version, from the first source in GitHub → Modrinth order that had one. */
+    /** The newest fitting version, from the first source in Modrinth → GitHub order that had one. */
     val latest: ModVersion? = null,
     val errors: List<SourceError> = emptyList(),
     /** The channel this mod was checked on (global default or its override). */
     val channel: Channel = Channel.STABLE,
+    /**
+     * The newest MC version of the mod's newest Modrinth build, when that build doesn't support this
+     * instance: the mod moved on (`26.3` on a 26.2 instance — "discontinued" for this version) or hasn't
+     * caught up yet (`26.1.2`). Null when unknown or when the newest build fits.
+     */
+    val newestMinecraft: String? = null,
 ) {
     val currentVersion: String get() = mod.metadata.version
 
@@ -54,9 +61,10 @@ data class CheckReport(
 
 /**
  * Finds the newest version of every identified mod, trying sources in the BRAIN.md order
- * GitHub → Modrinth (CurseForge is check-only and not wired yet). A failing source falls
- * through to the next one. Mods whose jar Modrinth matched by hash are checked in one
- * batched request.
+ * Modrinth → GitHub (CurseForge is check-only and not wired yet): GitHub is only asked when
+ * Modrinth has no newer fitting version, which also keeps us under GitHub's 60 requests/hour.
+ * A failing source falls through to the next one. Mods whose jar Modrinth matched by hash are
+ * checked in one batched request. A second batch (any MC version) fills [ModCheck.newestMinecraft].
  *
  * A jar's own `fabric.mod.json` is the truth about which MC version it's for, not its file name:
  * an installed jar whose `depends.minecraft` excludes the instance is [CheckStatus.INCOMPATIBLE]
@@ -102,7 +110,58 @@ class UpdateChecker(
                 }
             }
         }
-        return CheckReport(instance, channels.default, checks)
+        return CheckReport(instance, channels.default, withNewestMinecraft(instance, mc, mods, checks, hashed, ::channelOf))
+    }
+
+    /**
+     * Fills [ModCheck.newestMinecraft] — best effort, errors are ignored (it's only a note).
+     * One batch per channel for hash-matched jars; one project call only for a no-fit mod Modrinth
+     * didn't match by hash. Up-to-date mods are only flagged when the newest build is [MOVED_ON_AFTER]
+     * newer than the one that fits, so a mod releasing 26.2 and 26.3 builds together isn't flagged.
+     */
+    private suspend fun withNewestMinecraft(
+        instance: Instance,
+        mc: String,
+        mods: List<IdentifiedMod>,
+        checks: List<ModCheck>,
+        hashed: List<IdentifiedMod>,
+        channelOf: (IdentifiedMod) -> Channel,
+    ): List<ModCheck> {
+        val modrinth = modrinth ?: return checks
+        fun wanted(c: ModCheck) = when (c.status) {
+            CheckStatus.UP_TO_DATE -> c.latest != null
+            CheckStatus.NO_COMPATIBLE_VERSION -> true
+            CheckStatus.INCOMPATIBLE -> c.latest == null
+            else -> false
+        }
+        val checkOf = mods.zip(checks).toMap()
+        val wantedHashed = hashed.filter { wanted(checkOf.getValue(it)) }
+        val newest: Map<Channel, Map<String, ModVersion>> = wantedHashed.groupBy(channelOf).mapValues { (ch, group) ->
+            when (val r = modrinth.newestAnyMinecraftByHash(group.map { it.mod.hashes.sha1 }, instance.loader, ch)) {
+                is SourceResult.Ok -> r.value
+                is SourceResult.Err -> emptyMap()
+            }
+        }
+        return mods.zip(checks).map { (m, c) ->
+            if (!wanted(c)) return@map c
+            val n = newest[c.channel]?.get(m.mod.hashes.sha1.lowercase())
+                ?: run {
+                    val project = (m.identification as? Identification.Identified)?.sources?.modrinth
+                    if (c.status == CheckStatus.UP_TO_DATE || project == null) null
+                    else (modrinth.newestAnyMinecraft(project, instance.loader, c.channel) as? SourceResult.Ok)?.value
+                }
+                ?: return@map c
+            if (mc in n.gameVersions) return@map c
+            val fit = c.latest
+            val highest = highestMinecraft(n.gameVersions) ?: return@map c
+            if (c.status == CheckStatus.UP_TO_DATE) {
+                if (fit == null || n.published < fit.published.plus(MOVED_ON_AFTER)) return@map c
+                // A backport for an older MC (ImmediatelyFast 1.21.1 builds) isn't "moved on".
+                val newer = LooseVersion.parse(highest)?.let { h -> LooseVersion.parse(mc)?.let { h > it } }
+                if (newer != true) return@map c
+            }
+            c.copy(newestMinecraft = highest)
+        }
     }
 
     private class Batch(val byHash: Map<String, ModVersion>, val error: SourceError?)
@@ -140,8 +199,9 @@ class UpdateChecker(
         // it, so the no-downgrade rule is off, and the source's pick being this same jar isn't "up to date".
         val broken = mod.metadata.supportsMinecraft(mc) == false
 
-        // A source's newest fit can be *older* than what's installed (e.g. GitHub's last 26.1 build
-        // when the jar came from Modrinth) — never offer a downgrade; try the next source instead.
+        // Modrinth first (James 2026-11-27); GitHub only when Modrinth has nothing newer that fits.
+        // A source's newest fit can be *older* than what's installed (e.g. Modrinth's last build
+        // when the jar came from GitHub) — never offer a downgrade; try the next source instead.
         // A GitHub jar whose name/tag carries no MC version can't be trusted to fit (Odin ships
         // `Odin-0.4.1.jar` for 26.3 only): it's tried last, and only offered when its own
         // `fabric.mod.json` (read by [probe]) allows this MC version.
@@ -160,7 +220,7 @@ class UpdateChecker(
         }
 
         var sawOlder = false
-        for (candidate in listOf(suspend { fromGitHub() }, suspend { fromModrinth() }, suspend { fromUnverified() })) {
+        for (candidate in listOf(suspend { fromModrinth() }, suspend { fromGitHub() }, suspend { fromUnverified() })) {
             val latest = candidate() ?: continue
             if (isSameVersion(mod, id.modrinthVersion, latest)) {
                 if (broken) continue
@@ -183,6 +243,14 @@ class UpdateChecker(
     }
 
     internal companion object {
+        /** How much newer a build for another MC version must be before an up-to-date mod counts as "moved on". */
+        val MOVED_ON_AFTER: java.time.Duration = java.time.Duration.ofDays(14)
+
+        /** Highest parseable MC version in [gameVersions] (snapshots like `26w14a` skipped), else the last one. */
+        fun highestMinecraft(gameVersions: List<String>): String? =
+            gameVersions.mapNotNull { v -> LooseVersion.parse(v)?.let { v to it } }.maxByOrNull { it.second }?.first
+                ?: gameVersions.lastOrNull()
+
         /**
          * Is [latest] the jar that's installed? Any one match is enough: a file hash, the same source
          * version id, the same file name, or the same version string (ignoring a leading `v`).
