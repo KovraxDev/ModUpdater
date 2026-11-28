@@ -28,7 +28,7 @@ flowchart TD
     GR -- yes --> GC[Card: Close Minecraft / Cancel<br/>window close, never force;<br/>poll until it's gone]
     GC --> M
     GR -- no --> M[Download new jars to<br/>mods-backup/.download]
-    M --> N{Hash, size and<br/>same mod id OK?}
+    M --> N{Hash, size, same mod id,<br/>depends.minecraft allows MC?}
     N -- no --> O[Keep old jar, report error]
     N -- yes --> L[Create backup snapshot<br/>mods-backup/timestamp<br/>only the jars being replaced]
     L --> P[Move new jar into mods/, delete old,<br/>record it in snapshot.json]

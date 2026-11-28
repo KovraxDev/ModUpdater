@@ -9,6 +9,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [ ] `ConflictChecker` (duplicates, MC version, deps, breaks)
 
 ## Done
+- [x] Bug (James 2026-11-28): Update all put Odin 0.4.1 (26.3-only) on 26.2 → jar metadata decides MC fit: `VersionRange` + `supportsMinecraft`, `Updater` verify refuses wrong-MC jars, `JarProbe` checks MC-less GitHub picks, new `INCOMPATIBLE` status ("Needs MC 26.3") offering any fitting version. Real `check 3` (26.2): Odin no longer offered 0.4.1 (`core/mod/`, `core/check/`, `core/update/`, `app/mods/`, `cli/`)
 - [x] Running game: detected per instance (real Prism game found), "Close Minecraft" (graceful) + auto-continue, "Launch again" for Prism/MultiMC; CLI `running` (`core/game/`, `app/mods/`). Close + relaunch **not yet tried on a real game**
 - [x] Summary + Roll back last update: inline summary (old → new, failures), header/summary "Roll back" with confirm, last snapshot found per instance (`app/mods/UpdatePanel.kt`, `ModListModel`)
 - [x] Update all: core `Updater` (download to `mods-backup/.download`, verify hash/size/mod id, snapshot, safe swap, prune) + inline confirm/progress/result card; **not yet run on a real instance** (`core/update/`, `app/mods/UpdatePanel.kt`)
@@ -109,6 +110,9 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - Modrinth: chunk very large hash batches (no documented limit; fine for normal mods folders)
 - Modrinth: check `version_types` filtering against a live response once (docs don't spell out semantics)
 - Install new mods from the known list (post-v1)
+- Incompatible: GitHub picks *with* an MC version in the name aren't probed at check time (only refused at verify) — could probe all GitHub picks if names turn out to lie often
+- Incompatible: `INCOMPATIBLE` row with no fix could offer "Roll back" / "Disable jar" inline
+- Updater could reuse the `JarProbe` cache instead of downloading the same jar again
 - Show disabled mods (`*.jar.disabled`, Prism/Modrinth App) in the list — `ModReader.readFolder` skips them for now
 - Prism portable / Scoop installs aren't found by default — covered by manual "Add folder" for now
 - CurseForge custom modding folder (moved in app settings) isn't read — only the default path. Find where the app stores it
@@ -118,6 +122,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 
 ## Session log
 Newest at the top. One line each: date — what got done — context used.
+- 2026-11-28 — Side session: Odin wrong-MC bug fixed (VersionRange, verify check, JarProbe, INCOMPATIBLE status); real check on 26.2 confirms — ~75k
 - 2026-11-27 — Stable/Beta toggle, BackupManager, Updater + Update all (James tested: works), summary + Roll back, running-game detect/close/relaunch (real Prism game detected); queued Modrinth-first + discontinued warning; 140 tests — ~150k
 - 2026-11-27 — v0.2 start: Theme (palette, Inter 4.1, offscreen render tests), instance Sidebar, mod list rows; read→identify→check moved to core `InstanceChecker`; 109 tests — ~130k
 - 2026-11-27 — CLI + `UpdateChecker`; real run on `skyblock fiyr` found + fixed GitHub downgrades and Odin's MC-less jar; SHA-256 hashing; 85 tests — ~150k
