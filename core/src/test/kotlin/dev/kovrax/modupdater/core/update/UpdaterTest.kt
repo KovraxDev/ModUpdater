@@ -42,12 +42,13 @@ class UpdaterTest {
 
     private val mods: Path by lazy { game.resolve("mods").createDirectories() }
 
-    /** A jar with a `fabric.mod.json` for [id] at [version]. */
-    private fun jarBytes(id: String, version: String): ByteArray {
+    /** A jar with a `fabric.mod.json` for [id] at [version], optionally with a `depends.minecraft` range. */
+    private fun jarBytes(id: String, version: String, minecraft: String? = null): ByteArray {
         val out = ByteArrayOutputStream()
+        val depends = minecraft?.let { """, "depends": {"minecraft": "$it"}""" } ?: ""
         ZipOutputStream(out).use { zip ->
             zip.putNextEntry(ZipEntry("fabric.mod.json"))
-            zip.write("""{"schemaVersion": 1, "id": "$id", "version": "$version"}""".toByteArray())
+            zip.write("""{"schemaVersion": 1, "id": "$id", "version": "$version"$depends}""".toByteArray())
             zip.closeEntry()
         }
         return out.toByteArray()
@@ -98,7 +99,7 @@ class UpdaterTest {
         val untouched = installed("fabric-api", "0.140")
         val progress = mutableListOf<UpdateProgress>()
 
-        val report = updater().apply(mods, listOf(sky, fps)) { progress += it }
+        val report = updater().apply(mods, "26.2", listOf(sky, fps)) { progress += it }
 
         assertEquals(2, report.updated.size, report.failed.toString())
         assertEquals(listOf("dynamicfps-3.1.jar", "fabric-api-0.140.jar", "skyblocker-2.0.jar"), jarsInMods())
@@ -124,7 +125,7 @@ class UpdaterTest {
         val notJar = plan("notjar", "1", "2", bytes = "<html>oops</html>".toByteArray(), publishedSha1 = null)
         val missing = plan("missing", "1", "2", bytes = null)
 
-        val report = updater().apply(mods, listOf(good, badHash, wrongMod, notJar, missing))
+        val report = updater().apply(mods, "26.2", listOf(good, badHash, wrongMod, notJar, missing))
 
         assertEquals(listOf("good"), report.updated.map { it.update.check.mod.metadata.id })
         val reasons = report.failed.associate { it.update.check.mod.metadata.id to (it.outcome as ModUpdateOutcome.Failed) }
@@ -140,9 +141,30 @@ class UpdaterTest {
     }
 
     @Test
+    fun `a jar built for another Minecraft version is refused and the old jar kept`() = runTest {
+        // Odin 0.4.1 from GitHub: no MC version in the name, fabric.mod.json says 26.3 only.
+        val odin = plan("odin", "0.3.4", "0.4.1", fileName = "Odin-0.4.1.jar", bytes = jarBytes("odin", "0.4.1", ">=26.3- <26.4-"))
+        val fits = plan("fits", "1", "2", bytes = jarBytes("fits", "2", "~26.2"))
+        val noRange = plan("norange", "1", "2")
+
+        val report = updater().apply(mods, "26.2", listOf(odin, fits, noRange))
+
+        assertEquals(listOf("fits", "norange"), report.updated.map { it.update.check.mod.metadata.id }.sorted())
+        val failed = assertIs<ModUpdateOutcome.Failed>(report.failed.single().outcome)
+        assertEquals(UpdateStage.VERIFY, failed.stage)
+        assertEquals("built for Minecraft 26.3, not 26.2", failed.reason)
+        assertEquals(listOf("fits-2.jar", "norange-2.jar", "odin-0.3.4.jar"), jarsInMods())
+        assertEquals(listOf("fits-1.jar", "norange-1.jar"), report.snapshot!!.manifest.originals.map { it.fileName }.sorted())
+
+        // Unknown instance version: nothing to compare against, so the range isn't enforced.
+        val again = plan("odin2", "0.3.4", "0.4.1", bytes = jarBytes("odin2", "0.4.1", ">=26.3- <26.4-"))
+        assertEquals(1, updater().apply(mods, null, listOf(again)).updated.size)
+    }
+
+    @Test
     fun `nothing downloadable means no snapshot and no change`() = runTest {
         val offline = plan("a", "1", "2", bytes = null)
-        val report = updater().apply(mods, listOf(offline))
+        val report = updater().apply(mods, "26.2", listOf(offline))
         assertNull(report.snapshot)
         assertEquals(listOf("a-1.jar"), jarsInMods())
         assertFalse(game.resolve("mods-backup").listDirectoryEntries().any { it.name != ".download" })
@@ -151,7 +173,7 @@ class UpdaterTest {
     @Test
     fun `same file name is replaced in place`() = runTest {
         val odin = plan("odin", "0.4.0", "0.4.1", fileName = "odin-0.4.0.jar")
-        val report = updater().apply(mods, listOf(odin))
+        val report = updater().apply(mods, "26.2", listOf(odin))
         assertEquals(1, report.updated.size, report.failed.toString())
         assertEquals(listOf("odin-0.4.0.jar"), jarsInMods())
         assertEquals("0.4.1", assertIs<ModReadResult.Success>(ModReader.read(mods.resolve("odin-0.4.0.jar"))).mod.metadata.version)
@@ -162,7 +184,7 @@ class UpdaterTest {
         val traversal = plan("evil", "1", "2", fileName = "../evil.jar")
         val clash = plan("clash", "1", "2", fileName = "fabric-api-0.140.jar")
         installed("fabric-api", "0.140")
-        val report = updater().apply(mods, listOf(traversal, clash))
+        val report = updater().apply(mods, "26.2", listOf(traversal, clash))
         assertEquals(0, report.updated.size)
         assertFalse(game.resolve("evil.jar").exists())
         assertEquals(jarBytes("fabric-api", "0.140").size, mods.resolve("fabric-api-0.140.jar").readBytes().size)
@@ -183,7 +205,7 @@ class UpdaterTest {
     fun `a locked old jar (game running) keeps the old jar and takes the new one out`() = runTest {
         org.junit.jupiter.api.Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"), "Windows file locks only")
         val sky = plan("skyblocker", "1.0", "2.0")
-        val report = java.io.RandomAccessFile(sky.check.mod.path.toFile(), "r").use { updater().apply(mods, listOf(sky)) }
+        val report = java.io.RandomAccessFile(sky.check.mod.path.toFile(), "r").use { updater().apply(mods, "26.2", listOf(sky)) }
         val failed = assertIs<ModUpdateOutcome.Failed>(report.results.single().outcome)
         assertEquals(UpdateStage.SWAP, failed.stage)
         assertTrue("Minecraft running" in failed.reason, failed.reason)

@@ -73,7 +73,7 @@ data class UpdateProgress(val stage: UpdateStage, val done: Int, val total: Int)
  *
  * 1. Download every new jar to `mods-backup/.download/` (same drive as `mods/`, outside it).
  * 2. Verify each one: published hash when there is one (SHA-512 → SHA-1 → SHA-256), size, and that it
- *    reads as a Fabric mod with the same mod id.
+ *    reads as a Fabric mod with the same mod id, and its `depends.minecraft` allows the instance's MC version.
  * 3. One snapshot of the jars that passed — `mods/` is untouched until here, so an offline run changes nothing.
  * 4. Swap each: move the new jar in, then delete the old one. If the old one can't be deleted
  *    (Minecraft running?) the new jar is taken out again and the old one stays.
@@ -87,6 +87,8 @@ class Updater(
 ) {
     suspend fun apply(
         modsDir: Path,
+        /** The instance's MC version; a downloaded jar whose `depends.minecraft` excludes it is refused. */
+        minecraftVersion: String?,
         updates: List<PlannedUpdate>,
         onProgress: (UpdateProgress) -> Unit = {},
     ): UpdateReport {
@@ -121,7 +123,7 @@ class Updater(
                 todo.map { u ->
                     async {
                         gate.withPermit {
-                            val r = fetch(u, downloadDir)
+                            val r = fetch(u, downloadDir, minecraftVersion)
                             synchronized(results) {
                                 done++
                                 onProgress(UpdateProgress(UpdateStage.DOWNLOAD, done, todo.size))
@@ -182,11 +184,11 @@ class Updater(
         data class Err(val stage: UpdateStage, val reason: String) : Fetch
     }
 
-    private suspend fun fetch(u: PlannedUpdate, dir: Path): Pair<PlannedUpdate, Fetch> {
+    private suspend fun fetch(u: PlannedUpdate, dir: Path, mc: String?): Pair<PlannedUpdate, Fetch> {
         val file = u.target.primaryFile!!
         val tmp = dir.resolve("${u.check.mod.metadata.id}-${file.fileName}.part")
         val result = try {
-            download(file, tmp) ?: verify(u, file, tmp)
+            download(file, tmp) ?: verify(u, file, tmp, mc)
         } catch (e: CancellationException) {
             tmp.deleteIfExists()
             throw e
@@ -219,7 +221,7 @@ class Updater(
         return null
     }
 
-    private fun verify(u: PlannedUpdate, file: VersionFile, tmp: Path): Fetch {
+    private fun verify(u: PlannedUpdate, file: VersionFile, tmp: Path, mc: String?): Fetch {
         val size = Files.size(tmp)
         if (file.sizeBytes > 0 && size != file.sizeBytes) {
             return Fetch.Err(UpdateStage.VERIFY, "size $size, expected ${file.sizeBytes}")
@@ -227,9 +229,16 @@ class Updater(
         hashMismatch(file, Hashing.of(tmp))?.let { return Fetch.Err(UpdateStage.VERIFY, it) }
         val wanted = u.check.mod.metadata.id
         return when (val read = ModReader.read(tmp)) {
-            is ModReadResult.Success ->
-                if (read.mod.metadata.id == wanted) Fetch.Ok(tmp)
-                else Fetch.Err(UpdateStage.VERIFY, "downloaded jar is mod \"${read.mod.metadata.id}\", expected \"$wanted\"")
+            is ModReadResult.Success -> {
+                val meta = read.mod.metadata
+                when {
+                    meta.id != wanted -> Fetch.Err(UpdateStage.VERIFY, "downloaded jar is mod \"${meta.id}\", expected \"$wanted\"")
+                    // File names and tags can't be trusted to say the MC version; the jar's own metadata can.
+                    mc != null && meta.supportsMinecraft(mc) == false ->
+                        Fetch.Err(UpdateStage.VERIFY, "built for Minecraft ${meta.minecraftRequirement}, not $mc")
+                    else -> Fetch.Ok(tmp)
+                }
+            }
             is ModReadResult.NotFabricMod -> Fetch.Err(UpdateStage.VERIFY, "downloaded file is not a Fabric mod")
             is ModReadResult.Failed -> Fetch.Err(UpdateStage.VERIFY, "downloaded jar can't be read: ${read.reason}")
         }

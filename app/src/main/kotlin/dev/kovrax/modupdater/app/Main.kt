@@ -69,7 +69,7 @@ fun main() = application {
             ModListModel(
                 scope,
                 check = { instance, channels -> checker.check(instance, channels) },
-                update = { instance, updates, onProgress -> updater.apply(instance.modsDir, updates, onProgress) },
+                update = { instance, updates, onProgress -> updater.apply(instance.modsDir, instance.minecraftVersion, updates, onProgress) },
                 latestBackup = { backups.latest(it.modsDir) },
                 rollback = backups::rollback,
                 findGames = { RunningGames.find(it, games.javaProcesses()) },
