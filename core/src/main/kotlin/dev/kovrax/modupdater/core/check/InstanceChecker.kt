@@ -1,6 +1,9 @@
 package dev.kovrax.modupdater.core.check
 
 import dev.kovrax.modupdater.core.AppPaths
+import dev.kovrax.modupdater.core.conflict.CheckedMod
+import dev.kovrax.modupdater.core.conflict.Conflict
+import dev.kovrax.modupdater.core.conflict.ConflictChecker
 import dev.kovrax.modupdater.core.identify.IdentifiedMod
 import dev.kovrax.modupdater.core.identify.KnownMods
 import dev.kovrax.modupdater.core.identify.KnownModsList
@@ -28,6 +31,8 @@ data class InstanceCheckResult(
     val identifyProblems: List<SourceError>,
     /** Problems loading `known-mods.json` (bad entries, or the whole file). */
     val knownListProblems: List<String>,
+    /** Conflicts in the folder as it is now (duplicates, missing deps, breaks…), blocking first. */
+    val conflicts: List<Conflict> = emptyList(),
 )
 
 /**
@@ -53,6 +58,7 @@ class InstanceChecker(
             readFailures = read.filterIsInstance<ModReadResult.Failed>(),
             identifyProblems = idReport.problems,
             knownListProblems = knownListProblems,
+            conflicts = ConflictChecker.check(mods.map(CheckedMod::of), instance.minecraftVersion, instance.fabricLoaderVersion),
         )
     }
 

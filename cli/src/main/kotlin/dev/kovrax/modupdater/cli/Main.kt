@@ -9,7 +9,6 @@ import dev.kovrax.modupdater.core.game.RunningGames
 import dev.kovrax.modupdater.core.game.WindowsGameProcesses
 import dev.kovrax.modupdater.core.instance.Instance
 import dev.kovrax.modupdater.core.instance.InstanceScanner
-import dev.kovrax.modupdater.core.instance.ModLoader
 import dev.kovrax.modupdater.core.mod.ModReadResult
 import dev.kovrax.modupdater.core.mod.ModReader
 import dev.kovrax.modupdater.core.source.Channel
@@ -85,8 +84,7 @@ private fun conflicts(which: String): Int {
     val instance = pick(which) ?: return 1
     println("${instance.name} — MC ${instance.minecraftVersion ?: "?"}, ${instance.loader} ${instance.loaderVersion ?: "?"}")
     val mods = ModReader.readFolder(instance.modsDir).mapNotNull { (it as? ModReadResult.Success)?.mod }
-    val loader = instance.loaderVersion.takeIf { instance.loader == ModLoader.FABRIC }
-    val found = ConflictChecker.check(mods.map(CheckedMod::of), instance.minecraftVersion, loader)
+    val found = ConflictChecker.check(mods.map(CheckedMod::of), instance.minecraftVersion, instance.fabricLoaderVersion)
     println("${mods.size} mods, ${mods.sumOf { it.metadata.nested.size }} nested")
     if (found.isEmpty()) println("No conflicts.")
     found.forEach { println("[${it.severity.name.lowercase()}] ${it.message}  (${it.files.joinToString(", ")})") }

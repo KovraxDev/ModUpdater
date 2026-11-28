@@ -38,7 +38,10 @@ data class Instance(
     val minecraftVersion: String?,
     val loader: ModLoader,
     val loaderVersion: String?,
-)
+) {
+    /** [loaderVersion] when it's Fabric's — Quilt's numbers mean something else to `depends.fabricloader`. */
+    val fabricLoaderVersion: String? get() = loaderVersion.takeIf { loader == ModLoader.FABRIC }
+}
 
 /** Something that couldn't be read. Scanning carries on; the UI decides whether to show it. */
 data class ScanProblem(val path: Path, val reason: String)

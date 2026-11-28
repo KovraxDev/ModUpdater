@@ -26,3 +26,20 @@ Rules:
 - A range or version that can't be parsed (`VersionRange.matches` → null) is never reported — no false alarms.
 - Unknown loader version → `fabricloader` checks are skipped (not reported as missing).
 - Nested jars count as providers, but only top-level jars can be duplicates (Fabric picks one nested copy itself).
+
+## Where it runs
+- **Check:** `InstanceChecker` runs it on the folder as it is → `InstanceCheckResult.conflicts` → card at the top of the mod list (wrong-MC jars left out; their rows already say "Needs MC x").
+- **Update:** `Updater` after download + verify, before the snapshot → `UpdateConflicts.holdBack`:
+
+```mermaid
+flowchart TD
+    A[Verified downloads] --> B[Planned folder = installed<br/>minus replaced jars plus new jars]
+    B --> C[Check planned folder]
+    C --> D{New blocking conflict?<br/>same problem as before the update = not new}
+    D -- no --> E[Swap the rest]
+    D -- yes --> F{Which update is it about?<br/>its new jar, or the mod id it changes}
+    F -- found --> G[Hold those back:<br/>failed at CONFLICT, 'held back: …']
+    F -- can't tell --> H[Hold back all remaining]
+    G --> B
+    H --> E
+```

@@ -211,4 +211,24 @@ class UpdaterTest {
         assertTrue("Minecraft running" in failed.reason, failed.reason)
         assertEquals(listOf("skyblocker-1.0.jar"), jarsInMods())
     }
+
+    @Test
+    fun `an update that would add a missing dependency is held back, the rest go through`() = runTest {
+        installed("lib", "1.0")
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("fabric.mod.json"))
+            zip.write("""{"id": "needy", "version": "2.0", "depends": {"lib": ">=2.0"}}""".toByteArray())
+            zip.closeEntry()
+        }
+        val needy = plan("needy", "1.0", "2.0", bytes = out.toByteArray())
+        val fine = plan("fine", "1.0", "1.1")
+
+        val report = updater().apply(mods, "26.2", listOf(needy, fine), fabricLoader = "0.20.1")
+
+        val held = assertIs<ModUpdateOutcome.Failed>(report.results.first { it.update == needy }.outcome)
+        assertEquals(UpdateStage.CONFLICT, held.stage)
+        assertTrue("lib >=2.0" in held.reason, held.reason)
+        assertEquals(listOf("fine-1.1.jar", "lib-1.0.jar", "needy-1.0.jar"), jarsInMods())
+    }
 }

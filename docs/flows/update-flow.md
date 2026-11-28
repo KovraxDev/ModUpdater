@@ -30,7 +30,10 @@ flowchart TD
     GR -- no --> M[Download new jars to<br/>mods-backup/.download]
     M --> N{Hash, size, same mod id,<br/>depends.minecraft allows MC?}
     N -- no --> O[Keep old jar, report error]
-    N -- yes --> L[Create backup snapshot<br/>mods-backup/timestamp<br/>only the jars being replaced]
+    N -- yes --> CC{Adds a blocking conflict?<br/>UpdateConflicts}
+    CC -- yes --> O2[Hold that mod back,<br/>report why]
+    O2 --> Q
+    CC -- no --> L[Create backup snapshot<br/>mods-backup/timestamp<br/>only the jars being replaced]
     L --> P[Move new jar into mods/, delete old,<br/>record it in snapshot.json]
     P -- old jar locked --> O
     O --> Q[Summary + Roll back button]

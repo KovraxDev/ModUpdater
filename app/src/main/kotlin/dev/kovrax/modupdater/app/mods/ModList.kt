@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import dev.kovrax.modupdater.app.AppTheme
 import dev.kovrax.modupdater.app.Design
 import dev.kovrax.modupdater.core.check.CheckStatus
+import dev.kovrax.modupdater.core.conflict.Conflict
+import dev.kovrax.modupdater.core.conflict.Severity
 import dev.kovrax.modupdater.core.mod.ModReader
 import dev.kovrax.modupdater.core.source.Channel
 import dev.kovrax.modupdater.core.source.SourceKind
@@ -103,6 +105,9 @@ fun ModList(
                         contentPadding = PaddingValues(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        if (state.conflicts.isNotEmpty()) {
+                            item(key = "conflicts") { ConflictsCard(state.conflicts) }
+                        }
                         items(state.rows, key = { it.jar.toString() }) { row ->
                             val start = actions.startEditing?.takeIf { it.first == row.modId }
                             ModRowItem(
@@ -378,6 +383,41 @@ internal object IconCache {
                 ?.let { runCatching { org.jetbrains.skia.Image.makeFromEncoded(it).toComposeImageBitmap() }.getOrNull() }
                 ?: none
         }.takeIf { it !== none }
+}
+
+/** Problems between mods in the folder now: blocking ones (game won't start) in red, warnings in amber. */
+@Composable
+internal fun ConflictsCard(conflicts: List<Conflict>) {
+    val blocking = conflicts.count { it.severity == Severity.BLOCKING }
+    Surface(shape = Design.CardShape, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                when {
+                    blocking == 0 -> "Mods warn about each other"
+                    blocking == 1 -> "1 problem will stop the game from starting"
+                    else -> "$blocking problems will stop the game from starting"
+                },
+                style = MaterialTheme.typography.titleSmall,
+                color = if (blocking > 0) AppTheme.colors.bad else AppTheme.colors.warn,
+            )
+            conflicts.forEach { c ->
+                Column {
+                    Text(
+                        c.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (c.severity == Severity.BLOCKING) MaterialTheme.colorScheme.onSurface else AppTheme.colors.warn,
+                    )
+                    Text(
+                        c.files.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppTheme.colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

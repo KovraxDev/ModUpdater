@@ -6,6 +6,10 @@ import dev.kovrax.modupdater.core.backup.BackupResult
 import dev.kovrax.modupdater.core.backup.Snapshot
 import dev.kovrax.modupdater.core.check.CheckStatus
 import dev.kovrax.modupdater.core.check.ModCheck
+import dev.kovrax.modupdater.core.conflict.CheckedMod
+import dev.kovrax.modupdater.core.conflict.PlannedChange
+import dev.kovrax.modupdater.core.conflict.UpdateConflicts
+import dev.kovrax.modupdater.core.mod.FabricModMetadata
 import dev.kovrax.modupdater.core.mod.FileHashes
 import dev.kovrax.modupdater.core.mod.Hashing
 import dev.kovrax.modupdater.core.mod.ModReadResult
@@ -43,7 +47,12 @@ fun planUpdates(checks: List<ModCheck>): List<PlannedUpdate> = checks
     .filter { (it.status == CheckStatus.UPDATE_AVAILABLE || it.status == CheckStatus.INCOMPATIBLE) && it.latest?.primaryFile != null }
     .map { PlannedUpdate(it, it.latest!!) }
 
-enum class UpdateStage { DOWNLOAD, VERIFY, BACKUP, SWAP }
+enum class UpdateStage {
+    DOWNLOAD, VERIFY,
+    /** Held back: installing it would add a blocking conflict (missing dep, breaks, duplicate…). */
+    CONFLICT,
+    BACKUP, SWAP,
+}
 
 sealed interface ModUpdateOutcome {
     /** [newJar] is in `mods/`, the old jar is in the snapshot. */
@@ -74,6 +83,7 @@ data class UpdateProgress(val stage: UpdateStage, val done: Int, val total: Int)
  * 1. Download every new jar to `mods-backup/.download/` (same drive as `mods/`, outside it).
  * 2. Verify each one: published hash when there is one (SHA-512 → SHA-1 → SHA-256), size, and that it
  *    reads as a Fabric mod with the same mod id, and its `depends.minecraft` allows the instance's MC version.
+ *    Then hold back any that would add a blocking conflict to the folder (`UpdateConflicts`).
  * 3. One snapshot of the jars that passed — `mods/` is untouched until here, so an offline run changes nothing.
  * 4. Swap each: move the new jar in, then delete the old one. If the old one can't be deleted
  *    (Minecraft running?) the new jar is taken out again and the old one stays.
@@ -90,6 +100,8 @@ class Updater(
         /** The instance's MC version; a downloaded jar whose `depends.minecraft` excludes it is refused. */
         minecraftVersion: String?,
         updates: List<PlannedUpdate>,
+        /** The instance's Fabric loader version, for `depends.fabricloader`; null skips that check. */
+        fabricLoader: String? = null,
         onProgress: (UpdateProgress) -> Unit = {},
     ): UpdateReport {
         val mods = modsDir.toAbsolutePath().normalize()
@@ -119,7 +131,7 @@ class Updater(
             var done = 0
             onProgress(UpdateProgress(UpdateStage.DOWNLOAD, 0, todo.size))
             val gate = Semaphore(parallelDownloads.coerceAtLeast(1))
-            val downloaded: List<Pair<PlannedUpdate, Path>> = coroutineScope {
+            val fetched: List<Triple<PlannedUpdate, Path, FabricModMetadata>> = coroutineScope {
                 todo.map { u ->
                     async {
                         gate.withPermit {
@@ -134,10 +146,19 @@ class Updater(
                 }.awaitAll()
             }.mapNotNull { (u, r) ->
                 when (r) {
-                    is Fetch.Ok -> u to r.file
+                    is Fetch.Ok -> Triple(u, r.file, r.metadata)
                     is Fetch.Err -> null.also { fail(u, r.stage, r.reason) }
                 }
             }
+
+            // 2b: hold back any update that would add a blocking conflict to the folder.
+            val current = ModReader.readFolder(mods).mapNotNull { (it as? ModReadResult.Success)?.mod?.let(CheckedMod::of) }
+            val changes = fetched.map { (u, _, meta) ->
+                PlannedChange(CheckedMod.of(u.check.mod), CheckedMod(u.target.primaryFile!!.fileName, meta))
+            }
+            val held = UpdateConflicts.holdBack(current, changes, minecraftVersion, fabricLoader)
+            held.forEach { (i, c) -> fail(fetched[i].first, UpdateStage.CONFLICT, "held back: ${c.message}") }
+            val downloaded = fetched.filterIndexed { i, _ -> i !in held }.map { (u, file, _) -> u to file }
             if (downloaded.isEmpty()) return UpdateReport(null, updates.map { ModUpdateResult(it, results.getValue(it)) })
 
             // 3: snapshot of every jar about to be replaced.
@@ -180,7 +201,7 @@ class Updater(
     }
 
     private sealed interface Fetch {
-        data class Ok(val file: Path) : Fetch
+        data class Ok(val file: Path, val metadata: FabricModMetadata) : Fetch
         data class Err(val stage: UpdateStage, val reason: String) : Fetch
     }
 
@@ -236,7 +257,7 @@ class Updater(
                     // File names and tags can't be trusted to say the MC version; the jar's own metadata can.
                     mc != null && meta.supportsMinecraft(mc) == false ->
                         Fetch.Err(UpdateStage.VERIFY, "built for Minecraft ${meta.minecraftRequirement}, not $mc")
-                    else -> Fetch.Ok(tmp)
+                    else -> Fetch.Ok(tmp, meta)
                 }
             }
             is ModReadResult.NotFabricMod -> Fetch.Err(UpdateStage.VERIFY, "downloaded file is not a Fabric mod")

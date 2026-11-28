@@ -13,6 +13,7 @@ import dev.kovrax.modupdater.core.game.RunningGame
 import dev.kovrax.modupdater.core.check.CheckStatus
 import dev.kovrax.modupdater.core.check.InstanceCheckResult
 import dev.kovrax.modupdater.core.check.ModCheck
+import dev.kovrax.modupdater.core.conflict.Conflict
 import dev.kovrax.modupdater.core.mod.LooseVersion
 import dev.kovrax.modupdater.core.identify.Identification
 import dev.kovrax.modupdater.core.identify.SourceLink
@@ -132,6 +133,8 @@ sealed interface ModListState {
         val refreshing: Boolean = false,
         /** What "Update all" would do. */
         val updates: List<PlannedUpdate> = emptyList(),
+        /** Problems between mods in the folder now. Wrong-MC jars are left out — their rows say so. */
+        val conflicts: List<Conflict> = emptyList(),
     ) : ModListState {
         /** Per status, kept rows left out (they're in [kept]). */
         val counts: Map<CheckStatus, Int> get() = rows.filterNot { it.kept }.groupingBy { it.status }.eachCount()
@@ -282,7 +285,11 @@ class ModListModel(
             val result = try {
                 val r = withContext(io) { check(instance, choice) }
                 r.report.skippedReason?.let { ModListState.Skipped(it) }
-                    ?: ModListState.Loaded(r.toRows(choice, choices), r.readFailures.size, updates = planUpdates(r.report.mods))
+                    ?: ModListState.Loaded(
+                        r.toRows(choice, choices), r.readFailures.size,
+                        updates = planUpdates(r.report.mods),
+                        conflicts = r.conflicts.filterNot { it is Conflict.WrongMinecraft },
+                    )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

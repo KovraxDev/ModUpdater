@@ -32,6 +32,8 @@ import dev.kovrax.modupdater.app.mods.modFile
 import dev.kovrax.modupdater.app.mods.modVersion
 import dev.kovrax.modupdater.core.check.ChannelChoice
 import dev.kovrax.modupdater.core.check.CheckStatus
+import dev.kovrax.modupdater.core.conflict.Conflict
+import dev.kovrax.modupdater.core.conflict.Severity
 import dev.kovrax.modupdater.core.instance.Launcher
 import dev.kovrax.modupdater.core.instance.ModLoader
 import dev.kovrax.modupdater.core.instance.ScanProblem
@@ -121,6 +123,11 @@ class RenderPreviewTest {
                 row("Fabric API", "0.140.0+26.2", "0.140.0+26.2", SourceKind.MODRINTH, CheckStatus.UP_TO_DATE),
             ),
             unreadable = 1,
+            conflicts = listOf(
+                Conflict.Duplicate("dynamic_fps", listOf("cyemer-1.21.11.jar", "dynamic-fps-3.11.6+minecraft-1.21.11-fabric.jar")),
+                Conflict.MissingDependency("skyblocker-5.1.0.jar", "Skyblocker", "fabric-api", listOf(">=0.130.0")),
+                Conflict.Incompatible("sodium.jar", "Sodium", "optifabric", "1.14.0", "optifabric.jar", Severity.WARNING),
+            ),
         )
         render("main") { MainScreen(instances, sample[1], mods, {}, {}, {}) }
     }

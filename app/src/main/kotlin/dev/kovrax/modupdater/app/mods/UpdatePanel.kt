@@ -104,7 +104,7 @@ private fun Confirm(title: String, detail: String, action: String, onConfirm: ()
 
 fun progressText(p: UpdateProgress?): String = when (p?.stage) {
     null -> "Starting…"
-    UpdateStage.DOWNLOAD, UpdateStage.VERIFY -> "Downloading ${p.done} of ${p.total}…"
+    UpdateStage.DOWNLOAD, UpdateStage.VERIFY, UpdateStage.CONFLICT -> "Downloading ${p.done} of ${p.total}…"
     UpdateStage.BACKUP -> "Backing up old jars…"
     UpdateStage.SWAP -> "Installing ${p.done} of ${p.total}…"
 }

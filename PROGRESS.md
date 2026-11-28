@@ -3,11 +3,12 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] Show conflicts: run `ConflictChecker` on the installed folder in the mod list (row/banner), and on the planned folder in `Updater` after verify — hold back mods that add a blocking conflict
+- [ ] `LoaderAdvisor`: update loader / older compatible mod version / hold back (installed loader version is already read per launcher — check the milestone item "Read installed Fabric loader version" is really done first)
 
 ## Next
 
 ## Done
+- [x] Conflicts shown + held back: `InstanceCheckResult.conflicts` → card at the top of the mod list (blocking red, warnings amber, wrong-MC left to rows); `Updater` checks the planned folder after verify (`UpdateConflicts.holdBack`) and holds back updates that add a blocking conflict (`UpdateStage.CONFLICT`, "held back: …" in the summary). Preview render checked; **not yet seen in the real app** (`core/conflict/`, `core/update/`, `app/mods/`)
 - [x] `ConflictChecker` (`core/conflict/`): duplicates (id + `provides`), wrong MC, missing / wrong-version deps (incl. `fabricloader`), `breaks` (blocking), `conflicts` (warning); `ModReader` now reads `provides`, `conflicts` and jar-in-jar mods (nested, flattened); CLI `conflicts <n>`. Real run on 4 instances: only true hit = duplicate Dynamic FPS on MAIN (`cyemer-1.21.11.jar` is a renamed 4.3.5 next to 3.11.6)
 - [x] No-fit prompt (James chose Keep + Link a source): row buttons Keep / Undo keep / Link a source (inline paste box, `SourceLink.parse`) / Unlink; choices saved in `user-choices.json` (`UserChoices`), user links win identification; also on Unknown and incompatible-without-fix rows. **Not yet clicked in the real app** (`core/identify/`, `app/mods/`)
 - [x] Source order Modrinth → GitHub fallback (GitHub only when Modrinth has nothing newer) + "discontinued" note (`ModCheck.newestMinecraft`: "Moved on to MC 26.3 — no 26.2 build", "Newer builds are for MC 26.3 only"); no-fit rows explain why. Real `check 3` (26.2): all mods from Modrinth, Odin flagged moved on to 26.3 (`core/check/`, `core/source/ModrinthSource`, `app/mods/`, `cli/`)
@@ -56,7 +57,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 
 ### v0.3 — Safety
 - [x] `ConflictChecker` (duplicates, MC version, deps, breaks)
-- [ ] Show conflicts in the app + hold back in `Updater`
+- [x] Show conflicts in the app + hold back in `Updater`
 - [ ] Read installed Fabric loader version per launcher
 - [ ] `LoaderAdvisor`: update loader / older compatible mod version / hold back
 - [ ] Loader recommendation banner + per-launcher manual instructions
@@ -127,6 +128,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 
 ## Session log
 Newest at the top. One line each: date — what got done — context used.
+- 2026-11-28 — Conflicts card in the mod list + Updater holds back updates that add blocking conflicts — ~95k
 - 2026-11-28 — `ConflictChecker` + nested-jar/provides reading + CLI `conflicts`; real run on 4 instances, mixinextras false alarm fixed — ~45k
 - 2026-11-28 — Side session: no-fit prompt (Keep / Link a source), `UserChoices` store, user links win identification — ~165k
 - 2026-11-28 — Side session: Modrinth-first source order + newest-MC "discontinued" note; live-verified on 26.2 — ~120k

@@ -32,7 +32,7 @@ sealed interface Conflict {
     /** Two or more top-level jars with the same mod id (or one provides the other's id). */
     data class Duplicate(val modId: String, override val files: List<String>) : Conflict {
         override val severity get() = Severity.BLOCKING
-        override val message get() = "Two copies of $modId: ${files.joinToString(", ")}"
+        override val message get() = "${files.size} copies of $modId — keep only one"
     }
 
     /** The jar's `depends.minecraft` excludes this instance. */
