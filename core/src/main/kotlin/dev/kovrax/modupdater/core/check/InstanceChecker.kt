@@ -6,6 +6,7 @@ import dev.kovrax.modupdater.core.identify.KnownMods
 import dev.kovrax.modupdater.core.identify.KnownModsList
 import dev.kovrax.modupdater.core.identify.KnownModsLoad
 import dev.kovrax.modupdater.core.identify.ModIdentifier
+import dev.kovrax.modupdater.core.identify.UserLinks
 import dev.kovrax.modupdater.core.instance.Instance
 import dev.kovrax.modupdater.core.mod.ModReadResult
 import dev.kovrax.modupdater.core.mod.ModReader
@@ -64,6 +65,8 @@ class InstanceChecker(
             githubToken: String? = null,
             githubCacheDir: Path = AppPaths.cacheDir().resolve("github"),
             jarCacheDir: Path = AppPaths.cacheDir().resolve("jars"),
+            /** Sources the user linked by hand (the app's `UserChoices`); they win over every other step. */
+            userLinks: UserLinks = UserLinks.NONE,
         ): InstanceChecker {
             val (known, problems) = when (val k = KnownModsList.bundled()) {
                 is KnownModsLoad.Ok -> k.knownMods to k.problems
@@ -71,7 +74,7 @@ class InstanceChecker(
             }
             val modrinth = ModrinthSource()
             val github = GitHubSource(cache = FileResponseCache(githubCacheDir), token = githubToken)
-            return InstanceChecker(ModIdentifier(known, modrinth), UpdateChecker(github, modrinth, CachingJarProbe(jarCacheDir)), problems)
+            return InstanceChecker(ModIdentifier(known, modrinth, userLinks),UpdateChecker(github, modrinth, CachingJarProbe(jarCacheDir)), problems)
         }
     }
 }

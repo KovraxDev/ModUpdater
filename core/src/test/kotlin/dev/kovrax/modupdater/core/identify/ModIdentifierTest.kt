@@ -92,6 +92,30 @@ class ModIdentifierTest {
     }
 
     @Test
+    fun `a user link wins over the other steps and fills gaps from them`() = runTest {
+        val known = KnownMods.of(listOf(KnownMod("odin", sources = ModSources(github = "odtheking/Odin", modrinth = "ODIN"))))
+        val links = UserLinks {
+            when (it) {
+                "odin" -> ModSources(github = "fork/odin-262")
+                "sodium" -> ModSources(modrinth = "other-project")
+                else -> null
+            }
+        }
+        val identifier = ModIdentifier(known, modrinth(mapOf("sha-odin" to "ODIN", "sha-sodium" to "AANobbMI")), links)
+
+        val report = identifier.identify(listOf(mod("odin"), mod("sodium")))
+
+        val odin = assertIs<Identification.Identified>(report.of("odin"))
+        assertEquals(IdentifiedBy.USER_LINK, odin.by)
+        assertEquals(ModSources(github = "fork/odin-262", modrinth = "ODIN"), odin.sources)
+        assertEquals("ver-ODIN", odin.modrinthVersion?.versionId, "same Modrinth project: hash match kept")
+
+        val sodium = assertIs<Identification.Identified>(report.of("sodium"))
+        assertEquals(ModSources(modrinth = "other-project"), sodium.sources)
+        assertNull(sodium.modrinthVersion, "different Modrinth project: asked by project, not by hash")
+    }
+
+    @Test
     fun `modrinth failure is reported and the other steps still run`() = runTest {
         val down = ModrinthSource(
             CoreHttp.create(MockEngine { respond("", HttpStatusCode.ServiceUnavailable) }),
