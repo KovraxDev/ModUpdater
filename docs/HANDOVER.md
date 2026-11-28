@@ -1,29 +1,24 @@
 # HANDOVER.md — overwritten at the end of every session
 
 ## Last session
-- **Date:** 2026-11-27
-- **Context used:** ~150k (stopped before the next task on purpose)
+- **Date:** 2026-11-28 (side session started from the 2026-11-27 session, then driven by James)
+- **Context used:** ~170k
 - **Did:**
-  - **Stable/Beta toggle:** core `check/ChannelChoice` (global default + per-mod overrides), one Modrinth hash batch per channel; header switch + per-row chip (`app/mods/ChannelControls.kt`).
-  - **BackupManager** (`core/backup/`): snapshots of only the replaced jars in `<game>/mods-backup/<time>/` + `snapshot.json`, safe rollback, prune keep 3.
-  - **Updater** (`core/update/`): download to `mods-backup/.download` → verify (hashes, size, same mod id) → snapshot → swap → prune. Download happens *before* the snapshot (flow chart updated). James tested "Update all" on a real instance: worked.
-  - **Summary + Roll back** in the inline card (`app/mods/UpdatePanel.kt`); header "Roll back" finds the last snapshot even after restart.
-  - **Running game** (James's request): `core/game/RunningGames` finds Minecraft per instance by command line (verified on a real Prism game, pid found + `prismlauncher.exe -l 26.2`). Card: "Close Minecraft" (taskkill without /F, wait 60 s) or close it yourself (2 s polling) → continues; "Launch again" for Prism/MultiMC. CLI `running`.
-- **Build state:** passing (140 tests), pushed.
+  - **Odin wrong-MC bug:** the jar's own `fabric.mod.json` now decides MC fit. `core/mod/VersionRange` (Fabric predicates) + `FabricModMetadata.supportsMinecraft`; `Updater.apply(modsDir, minecraftVersion, …)` refuses wrong-MC jars; `JarProbe`/`CachingJarProbe` downloads MC-less GitHub picks to `cacheDir()/jars` and only offers them if they fit; new `CheckStatus.INCOMPATIBLE` ("Needs MC 26.3") offers any fitting version, even older.
+  - **Modrinth-first:** `UpdateChecker` asks Modrinth first, GitHub only when Modrinth has nothing newer. `ModCheck.newestMinecraft` (any-MC hash batch) → row notes "Moved on to MC 26.3 — no 26.2 build" etc.
+  - **No-fit prompt (James chose Keep + Link a source):** `core/identify/UserChoices` (`user-choices.json`, links + kept mods), `SourceLink.parse`, user links win in `ModIdentifier`; row buttons Keep / Undo keep / Link a source (inline box) / Unlink.
+  - Real read-only `check 3` (Prism "26.2") confirmed the first two. Keep/Link **not clicked in the real app yet**.
+- **Build state:** passing, pushed.
 
 ## Exact next step
-Top of **Now** — James's request (2026-11-27), verbatim intent: *"default download Modrinth unless there isn't one, in which case check a GitHub version for the correct one, if not prompt the user; warn when a mod discontinued a certain version."*
-1. Log in BRAIN: source order changes from GitHub → Modrinth to **Modrinth → GitHub (fallback) → prompt**. This also settles the GitHub rate-limit backlog item.
-2. `core/check/UpdateChecker.checkOne`: try Modrinth (batch/project) first; only ask GitHub when Modrinth has no fitting version (or no Modrinth project). Keep the no-downgrade and "GitHub jar with no MC version is unverified" rules. Update `UpdateCheckerTest` (first test asserts GitHub first) and `docs/flows/update-check.md`.
-3. "Prompt the user": when neither source fits → status stays `NO_COMPATIBLE_VERSION`; in the app make that row clickable/explain ("No build for 26.2 on Modrinth or GitHub — keep current / link a source"). Ask James what the prompt should offer if unclear.
-4. "Discontinued" warning: when the project has newer versions for *other* MC versions but the newest fit for this MC version is old (or none), add a `ModCheck` flag/field (e.g. `discontinuedFor: String?` with the newest MC the mod supports) and show a warn-coloured note in the row. Needs the Modrinth project version list without the game-version filter (one extra call per affected mod — only for those).
-5. Tests, offscreen renders, tick, commit.
+Top of **Now**: `ConflictChecker` (duplicates, MC version, deps, breaks) in `core/` — reuse `VersionRange` for `depends`/`breaks` (`FabricModMetadata.depends` is mod id → ranges). Flow chart first in `docs/flows/`.
 
 ## Watch out for
-- **Close Minecraft / Launch again not tried on a real game yet** — ask James to try once (Prism instance).
-- Modrinth App re-sync of swapped jars: James's test worked, but he didn't say whether he checked the Modrinth App afterwards — ask.
-- `ModListModel` is getting big (check + channels + update/rollback + game gate). If the next task adds much to it, split the update/rollback/game part into its own model.
-- Bash heredocs through the rtk hook break on some content (and ate a `$` this session): write edit scripts to the scratchpad with the Write tool and run them with `python <file>`.
+- Ask James to try Keep and Link a source once in the real app (and Close Minecraft / Launch again, still untried).
+- `ModListModel` is big (check + channels + update/rollback + game gate + choices). Split update/rollback/game into its own model before adding more.
+- Channel choices are still memory-only — could move into `UserChoices`' file.
+- Windows PowerShell 5.1: `git commit -m @'…'@` with quotes/parentheses breaks; use `git commit -F <scratchpad file>`.
+- Bash heredocs through the rtk hook are unreliable; never `cat >` without input (it hangs).
 
 ---
 ### Template (copy above the line each session)

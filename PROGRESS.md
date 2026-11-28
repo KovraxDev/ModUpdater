@@ -3,12 +3,12 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] No-fit prompt: turn the "No 26.2 build on Modrinth or GitHub" note into an action — **ask James what it should offer** (keep / link a source / disable the jar?)
-
-## Next
 - [ ] `ConflictChecker` (duplicates, MC version, deps, breaks)
 
+## Next
+
 ## Done
+- [x] No-fit prompt (James chose Keep + Link a source): row buttons Keep / Undo keep / Link a source (inline paste box, `SourceLink.parse`) / Unlink; choices saved in `user-choices.json` (`UserChoices`), user links win identification; also on Unknown and incompatible-without-fix rows. **Not yet clicked in the real app** (`core/identify/`, `app/mods/`)
 - [x] Source order Modrinth → GitHub fallback (GitHub only when Modrinth has nothing newer) + "discontinued" note (`ModCheck.newestMinecraft`: "Moved on to MC 26.3 — no 26.2 build", "Newer builds are for MC 26.3 only"); no-fit rows explain why. Real `check 3` (26.2): all mods from Modrinth, Odin flagged moved on to 26.3 (`core/check/`, `core/source/ModrinthSource`, `app/mods/`, `cli/`)
 - [x] Bug (James 2026-11-28): Update all put Odin 0.4.1 (26.3-only) on 26.2 → jar metadata decides MC fit: `VersionRange` + `supportsMinecraft`, `Updater` verify refuses wrong-MC jars, `JarProbe` checks MC-less GitHub picks, new `INCOMPATIBLE` status ("Needs MC 26.3") offering any fitting version. Real `check 3` (26.2): Odin no longer offered 0.4.1 (`core/mod/`, `core/check/`, `core/update/`, `app/mods/`, `cli/`)
 - [x] Running game: detected per instance (real Prism game found), "Close Minecraft" (graceful) + auto-continue, "Launch again" for Prism/MultiMC; CLI `running` (`core/game/`, `app/mods/`). Close + relaunch **not yet tried on a real game**
@@ -59,7 +59,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [ ] `LoaderAdvisor`: update loader / older compatible mod version / hold back
 - [ ] Loader recommendation banner + per-launcher manual instructions
 - [ ] Review sheet with changelogs before updating
-- [ ] Unknown mods: "Link source" + "Suggest for the list"
+- [ ] Unknown mods: ~~"Link source"~~ (done 2026-11-28) + "Suggest for the list"
 - [ ] Manual "Add folder"
 
 ### v1.0 — Public release
@@ -105,7 +105,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - Known list: add CurseForge ids (Modrinth API doesn't give them; CurseForge API needs a key)
 - Known list: maybe add Modern Warp Menu, PackCore, Hypixel Mod API, more mods
 - SkyHanni: GitHub has 9.5.0 but Modrinth's newest *release* is 9.0.0 — check how they mark versions there
-- User links: save/load store (JSON in app data) — `UserLinks` is only an interface so far
+- ~~User links: save/load store~~ → `UserChoices` (2026-11-28); channel choices could move into the same file
 - GitHub: only the newest 30 releases are checked — page further if a mod spams releases for other MC versions
 - GitHub: download verify must check SHA-256 against the asset `digest` (`Hashing` now computes SHA-256)
 - Modrinth: chunk very large hash batches (no documented limit; fine for normal mods folders)
@@ -123,6 +123,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 
 ## Session log
 Newest at the top. One line each: date — what got done — context used.
+- 2026-11-28 — Side session: no-fit prompt (Keep / Link a source), `UserChoices` store, user links win identification — ~165k
 - 2026-11-28 — Side session: Modrinth-first source order + newest-MC "discontinued" note; live-verified on 26.2 — ~120k
 - 2026-11-28 — Side session: Odin wrong-MC bug fixed (VersionRange, verify check, JarProbe, INCOMPATIBLE status); real check on 26.2 confirms — ~75k
 - 2026-11-27 — Stable/Beta toggle, BackupManager, Updater + Update all (James tested: works), summary + Roll back, running-game detect/close/relaunch (real Prism game detected); queued Modrinth-first + discontinued warning; 140 tests — ~150k
