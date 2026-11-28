@@ -38,9 +38,9 @@ data class PlannedUpdate(val check: ModCheck, val target: ModVersion) {
     val name: String get() = check.mod.metadata.displayName
 }
 
-/** Every mod in [checks] with an update and a file to download. */
+/** Every mod in [checks] with an update (or a fix for an incompatible jar) and a file to download. */
 fun planUpdates(checks: List<ModCheck>): List<PlannedUpdate> = checks
-    .filter { it.status == CheckStatus.UPDATE_AVAILABLE && it.latest?.primaryFile != null }
+    .filter { (it.status == CheckStatus.UPDATE_AVAILABLE || it.status == CheckStatus.INCOMPATIBLE) && it.latest?.primaryFile != null }
     .map { PlannedUpdate(it, it.latest!!) }
 
 enum class UpdateStage { DOWNLOAD, VERIFY, BACKUP, SWAP }

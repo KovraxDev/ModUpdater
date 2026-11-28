@@ -112,6 +112,7 @@ fun ModListState.Loaded.countsLine(): String =
             CheckStatus.NO_COMPATIBLE_VERSION -> "$n no compatible version"
             CheckStatus.UNKNOWN -> "$n unknown"
             CheckStatus.FAILED -> "$n failed"
+            CheckStatus.INCOMPATIBLE -> "$n incompatible"
         }
     }
 
@@ -142,14 +143,16 @@ private fun ModRowItem(row: ModRow, defaultChannel: Channel, onChannel: (Channel
             Spacer(Modifier.width(8.dp))
             SourceBadge(row.source)
             Spacer(Modifier.width(16.dp))
-            StatusLabel(row.status, Modifier.width(150.dp))
+            StatusLabel(row, Modifier.width(150.dp))
         }
     }
 }
 
-/** "1.2.0 → 1.3.0" when there's an update, otherwise just the installed version. */
-fun versionsText(row: ModRow): String =
-    if (row.status == CheckStatus.UPDATE_AVAILABLE && row.latest != null) "${row.installed} → ${row.latest}" else row.installed
+/** "1.2.0 → 1.3.0" when there's an update (or a fix for an incompatible jar), otherwise just the installed version. */
+fun versionsText(row: ModRow): String {
+    val offered = row.status == CheckStatus.UPDATE_AVAILABLE || row.status == CheckStatus.INCOMPATIBLE
+    return if (offered && row.latest != null) "${row.installed} → ${row.latest}" else row.installed
+}
 
 @Composable
 private fun SourceBadge(source: SourceKind?) {
@@ -176,23 +179,32 @@ fun statusColor(status: CheckStatus): Color = when (status) {
     CheckStatus.NO_COMPATIBLE_VERSION -> AppTheme.colors.warn
     CheckStatus.UNKNOWN -> AppTheme.colors.textSecondary
     CheckStatus.FAILED -> AppTheme.colors.bad
+    CheckStatus.INCOMPATIBLE -> AppTheme.colors.bad
 }
 
-fun statusLabel(status: CheckStatus): String = when (status) {
+/** [needsMinecraft] only matters for [CheckStatus.INCOMPATIBLE]: "Needs MC 26.3". */
+fun statusLabel(status: CheckStatus, needsMinecraft: String? = null): String = when (status) {
     CheckStatus.UPDATE_AVAILABLE -> "Update available"
     CheckStatus.UP_TO_DATE -> "Up to date"
     CheckStatus.NO_COMPATIBLE_VERSION -> "No compatible version"
     CheckStatus.UNKNOWN -> "Unknown source"
     CheckStatus.FAILED -> "Check failed"
+    CheckStatus.INCOMPATIBLE -> needsMinecraft?.let { "Needs MC $it" } ?: "Wrong MC version"
 }
 
 @Composable
-private fun StatusLabel(status: CheckStatus, modifier: Modifier = Modifier) {
-    val color = statusColor(status)
+private fun StatusLabel(row: ModRow, modifier: Modifier = Modifier) {
+    val color = statusColor(row.status)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).background(color, CircleShape))
         Spacer(Modifier.width(8.dp))
-        Text(statusLabel(status), style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
+        Text(
+            statusLabel(row.status, row.needsMinecraft),
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

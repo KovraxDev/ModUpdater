@@ -39,9 +39,14 @@ class UpdateCheckerTest {
         Launcher.entries.first(), "Test", Path.of("game"), Path.of("game", "mods"), "26.2", ModLoader.FABRIC, "0.20.1",
     )
 
-    private fun mod(id: String, version: String = "1.0.0", sha1: String = "sha1-$id", sha256: String? = null) = ModFile(
+    private fun meta(id: String, version: String, minecraft: String? = null) = FabricModMetadata(
+        id, version, null, null, emptyList(), null, null, null,
+        minecraft?.let { mapOf("minecraft" to listOf(it)) } ?: emptyMap(), emptyMap(),
+    )
+
+    private fun mod(id: String, version: String = "1.0.0", sha1: String = "sha1-$id", sha256: String? = null, minecraft: String? = null) = ModFile(
         path = Path.of("mods", "$id-$version.jar"),
-        metadata = FabricModMetadata(id, version, null, null, emptyList(), null, null, null, emptyMap(), emptyMap()),
+        metadata = meta(id, version, minecraft),
         hashes = FileHashes(sha1, "sha512-$id", sha256),
         sizeBytes = 1,
     )
@@ -223,6 +228,97 @@ class UpdateCheckerTest {
         assertEquals(SourceKind.MODRINTH, report.of("odin").latest?.source)
         assertEquals("0.4.1", report.of("ghonly").latest?.versionNumber, "no other source: GitHub pick kept")
         assertEquals("0.4.1", report.of("nofit").latest?.versionNumber, "Modrinth had nothing: GitHub pick kept")
+    }
+
+    /** Probe answering from a map of file URL → metadata; records what it was asked. */
+    private class FakeProbe(val answers: Map<String, FabricModMetadata?>) : JarProbe {
+        val asked = mutableListOf<String>()
+        override suspend fun metadata(file: VersionFile): FabricModMetadata? = answers[file.url].also { asked += file.url }
+    }
+
+    @Test
+    fun `GitHub jar with no MC version is probed and only offered when its metadata fits`() = runTest {
+        val noMc = { p: String, n: String -> SourceResult.Ok(version(SourceKind.GITHUB, p, n, gameVersions = emptyList())) }
+        val github = FakeSource(
+            mapOf(
+                "a/odin" to noMc("a/odin", "0.4.1"),
+                "a/fits" to noMc("a/fits", "2.0.0"),
+                "a/norange" to noMc("a/norange", "2.0.0"),
+                "a/unreadable" to noMc("a/unreadable", "2.0.0"),
+                "a/same" to noMc("a/same", "1.0.0"),
+                "a/other" to noMc("a/other", "2.0.0"),
+            ),
+        )
+        val probe = FakeProbe(
+            mapOf(
+                "https://x/a/odin-0.4.1.jar" to meta("odin", "0.4.1", ">=26.3- <26.4-"),
+                "https://x/a/fits-2.0.0.jar" to meta("fits", "2.0.0", "~26.2"),
+                "https://x/a/norange-2.0.0.jar" to meta("norange", "2.0.0"),
+                "https://x/a/unreadable-2.0.0.jar" to null,
+                "https://x/a/other-2.0.0.jar" to meta("someone-else", "2.0.0"),
+            ),
+        )
+        val mods = listOf(
+            identified(mod("odin", "0.3.4"), ModSources(github = "a/odin", modrinth = "NONE")),
+            identified(mod("fits"), ModSources(github = "a/fits")),
+            identified(mod("norange"), ModSources(github = "a/norange")),
+            identified(mod("unreadable"), ModSources(github = "a/unreadable")),
+            identified(mod("same"), ModSources(github = "a/same")),
+            identified(mod("other"), ModSources(github = "a/other")),
+        )
+
+        val report = UpdateChecker(github, modrinth(), probe).check(instance, mods, Channel.STABLE)
+
+        assertEquals(CheckStatus.NO_COMPATIBLE_VERSION, report.of("odin").status, "26.3-only jar not offered on 26.2")
+        assertEquals(null, report.of("odin").latest)
+        assertEquals(CheckStatus.UPDATE_AVAILABLE, report.of("fits").status)
+        assertEquals(CheckStatus.UPDATE_AVAILABLE, report.of("norange").status, "no minecraft dependency = any version")
+        assertEquals(CheckStatus.NO_COMPATIBLE_VERSION, report.of("unreadable").status)
+        assertEquals(CheckStatus.NO_COMPATIBLE_VERSION, report.of("other").status, "different mod id inside")
+        assertEquals(CheckStatus.UP_TO_DATE, report.of("same").status)
+        assertTrue(probe.asked.none { "same" in it }, "no download when the pick is the installed version")
+    }
+
+    @Test
+    fun `installed jar built for another MC version is INCOMPATIBLE, and any fitting version is offered`() = runTest {
+        val odin = ">=26.3- <26.4-"
+        val github = FakeSource(
+            mapOf(
+                // GitHub's pick is the broken jar itself (no MC in name) — must not count as "up to date".
+                "a/odin" to SourceResult.Ok(version(SourceKind.GITHUB, "a/odin", "0.4.1", gameVersions = emptyList())),
+                "a/stuck" to SourceResult.Ok(version(SourceKind.GITHUB, "a/stuck", "0.4.1", gameVersions = emptyList())),
+            ),
+        )
+        val probe = FakeProbe(
+            mapOf(
+                "https://x/a/odin-0.4.1.jar" to meta("odin", "0.4.1", odin),
+                "https://x/a/stuck-0.4.1.jar" to meta("stuck", "0.4.1", odin),
+            ),
+        )
+        val mr = modrinth(batch = """{ "sha1-odin": ${mrVersion("ODIN", "0.3.4", "older")} }""")
+        val hit = version(SourceKind.MODRINTH, "ODIN", "0.4.1")
+        val mods = listOf(
+            identified(mod("odin", "0.4.1", minecraft = odin), ModSources(github = "a/odin", modrinth = "ODIN"), hashHit = hit),
+            identified(mod("stuck", "0.4.1", minecraft = odin), ModSources(github = "a/stuck", modrinth = "NONE")),
+            IdentifiedMod(mod("mystery", minecraft = "1.21.x"), Identification.Unknown),
+            identified(mod("fine", minecraft = "~26.2"), ModSources(github = "a/none")),
+        )
+
+        val report = UpdateChecker(github, mr, probe).check(instance, mods, Channel.STABLE)
+
+        val fixed = report.of("odin")
+        assertEquals(CheckStatus.INCOMPATIBLE, fixed.status)
+        assertEquals("0.3.4", fixed.latest?.versionNumber, "older version offered: no-downgrade rule is off")
+        assertEquals("26.3", fixed.needsMinecraft)
+        assertEquals(CheckStatus.INCOMPATIBLE, report.of("stuck").status)
+        assertEquals(null, report.of("stuck").latest, "no fitting version anywhere")
+        assertEquals(CheckStatus.INCOMPATIBLE, report.of("mystery").status)
+        assertEquals("1.21", report.of("mystery").needsMinecraft)
+        assertEquals(CheckStatus.NO_COMPATIBLE_VERSION, report.of("fine").status)
+        assertEquals(null, report.of("fine").needsMinecraft)
+
+        val plan = dev.kovrax.modupdater.core.update.planUpdates(report.mods)
+        assertEquals(listOf("odin"), plan.map { it.check.mod.metadata.id }, "fix for an incompatible jar is planned")
     }
 
     @Test

@@ -49,6 +49,8 @@ data class ModRow(
     val channel: Channel = Channel.STABLE,
     /** The mod's own channel, when it doesn't follow the global one. */
     val pinned: Channel? = null,
+    /** For [CheckStatus.INCOMPATIBLE]: the MC version the installed jar needs. */
+    val needsMinecraft: String? = null,
 )
 
 sealed interface ModListState {
@@ -69,13 +71,14 @@ sealed interface ModListState {
     data class Failed(val message: String) : ModListState
 }
 
-/** Most urgent first: updates, failures, no fit, unknown, up to date. */
+/** Most urgent first: incompatible (game won't start), updates, failures, no fit, unknown, up to date. */
 fun CheckStatus.sortOrder(): Int = when (this) {
-    CheckStatus.UPDATE_AVAILABLE -> 0
-    CheckStatus.FAILED -> 1
-    CheckStatus.NO_COMPATIBLE_VERSION -> 2
-    CheckStatus.UNKNOWN -> 3
-    CheckStatus.UP_TO_DATE -> 4
+    CheckStatus.INCOMPATIBLE -> 0
+    CheckStatus.UPDATE_AVAILABLE -> 1
+    CheckStatus.FAILED -> 2
+    CheckStatus.NO_COMPATIBLE_VERSION -> 3
+    CheckStatus.UNKNOWN -> 4
+    CheckStatus.UP_TO_DATE -> 5
 }
 
 /** Turns a core check result into rows, sorted by status then name. */
@@ -101,6 +104,7 @@ fun InstanceCheckResult.toRows(channels: ChannelChoice = ChannelChoice.STABLE): 
             errors = check.errors,
             channel = check.channel,
             pinned = channels.overrides[meta.id],
+            needsMinecraft = check.needsMinecraft,
         )
     }.sortedWith(compareBy<ModRow>({ it.status.sortOrder() }, { it.name.lowercase() }))
 }

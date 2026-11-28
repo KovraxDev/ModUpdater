@@ -63,6 +63,7 @@ class InstanceChecker(
         fun create(
             githubToken: String? = null,
             githubCacheDir: Path = AppPaths.cacheDir().resolve("github"),
+            jarCacheDir: Path = AppPaths.cacheDir().resolve("jars"),
         ): InstanceChecker {
             val (known, problems) = when (val k = KnownModsList.bundled()) {
                 is KnownModsLoad.Ok -> k.knownMods to k.problems
@@ -70,7 +71,7 @@ class InstanceChecker(
             }
             val modrinth = ModrinthSource()
             val github = GitHubSource(cache = FileResponseCache(githubCacheDir), token = githubToken)
-            return InstanceChecker(ModIdentifier(known, modrinth), UpdateChecker(github, modrinth), problems)
+            return InstanceChecker(ModIdentifier(known, modrinth), UpdateChecker(github, modrinth, CachingJarProbe(jarCacheDir)), problems)
         }
     }
 }

@@ -21,6 +21,11 @@ enum class CheckStatus {
     UNKNOWN,
     /** Every source we tried failed; see [ModCheck.errors]. */
     FAILED,
+    /**
+     * The installed jar's `depends.minecraft` excludes this instance's MC version: the game won't start.
+     * [ModCheck.latest] is a version that fits (possibly older), or null when none does.
+     */
+    INCOMPATIBLE,
 }
 
 data class ModCheck(
@@ -33,6 +38,9 @@ data class ModCheck(
     val channel: Channel = Channel.STABLE,
 ) {
     val currentVersion: String get() = mod.metadata.version
+
+    /** For [CheckStatus.INCOMPATIBLE]: the MC version the installed jar needs (`26.3`). */
+    val needsMinecraft: String? get() = if (status == CheckStatus.INCOMPATIBLE) mod.metadata.minecraftRequirement else null
 }
 
 data class CheckReport(
@@ -49,10 +57,17 @@ data class CheckReport(
  * GitHub → Modrinth (CurseForge is check-only and not wired yet). A failing source falls
  * through to the next one. Mods whose jar Modrinth matched by hash are checked in one
  * batched request.
+ *
+ * A jar's own `fabric.mod.json` is the truth about which MC version it's for, not its file name:
+ * an installed jar whose `depends.minecraft` excludes the instance is [CheckStatus.INCOMPATIBLE]
+ * (and any fitting version is offered, even an older one), and a GitHub pick with no MC version in
+ * its name/tag is downloaded by [probe] and only offered when its metadata fits.
  */
 class UpdateChecker(
     private val github: UpdateSource?,
     private val modrinth: ModrinthSource?,
+    /** Null = unverified GitHub picks are trusted when Modrinth has nothing (old behaviour, tests). */
+    private val probe: JarProbe? = null,
 ) {
     suspend fun check(instance: Instance, mods: List<IdentifiedMod>, channel: Channel): CheckReport =
         check(instance, mods, ChannelChoice(channel))
@@ -76,7 +91,11 @@ class UpdateChecker(
         val checks = mods.map { identified ->
             val ch = channelOf(identified)
             when (val id = identified.identification) {
-                Identification.Unknown -> ModCheck(identified.mod, CheckStatus.UNKNOWN, channel = ch)
+                Identification.Unknown -> ModCheck(
+                    identified.mod,
+                    if (identified.mod.metadata.supportsMinecraft(mc) == false) CheckStatus.INCOMPATIBLE else CheckStatus.UNKNOWN,
+                    channel = ch,
+                )
                 is Identification.Identified -> {
                     val batch = batches[ch] ?: Batch(emptyMap(), null)
                     checkOne(identified.mod, id, queries.getValue(ch), batch.byHash, batch.error).copy(channel = ch)
@@ -116,18 +135,38 @@ class UpdateChecker(
             }
         }
 
+        val mc = query.minecraftVersion
+        // The installed jar itself says it doesn't run on this MC version: any fitting version fixes
+        // it, so the no-downgrade rule is off, and the source's pick being this same jar isn't "up to date".
+        val broken = mod.metadata.supportsMinecraft(mc) == false
+
         // A source's newest fit can be *older* than what's installed (e.g. GitHub's last 26.1 build
         // when the jar came from Modrinth) — never offer a downgrade; try the next source instead.
         // A GitHub jar whose name/tag carries no MC version can't be trusted to fit (Odin ships
-        // `Odin-0.4.1.jar` for 26.3 only), so it's used only when Modrinth has nothing.
+        // `Odin-0.4.1.jar` for 26.3 only): it's tried last, and only offered when its own
+        // `fabric.mod.json` (read by [probe]) allows this MC version.
         var unverified: ModVersion? = null
-        suspend fun fromGitHub(): ModVersion? = ask(github, id.sources.github)
-            ?.let { if (it.gameVersions.isEmpty() && id.sources.modrinth != null) null.also { _ -> unverified = it } else it }
+        suspend fun fromGitHub(): ModVersion? = ask(github, id.sources.github)?.let {
+            if (it.gameVersions.isEmpty() && (probe != null || id.sources.modrinth != null)) null.also { _ -> unverified = it } else it
+        }
+
+        suspend fun fromUnverified(): ModVersion? {
+            val v = unverified ?: return null
+            if (probe == null) return v
+            // Same or older and the installed jar is fine: the loop settles it without a download.
+            if (!broken && (isSameVersion(mod, id.modrinthVersion, v) || isOlder(mod, id.modrinthVersion, v))) return v
+            val meta = probe.metadata(v.primaryFile ?: return null) ?: return null
+            return v.takeIf { meta.id == mod.metadata.id && meta.supportsMinecraft(mc) != false }
+        }
 
         var sawOlder = false
-        for (candidate in listOf(suspend { fromGitHub() }, suspend { fromModrinth() }, suspend { unverified })) {
+        for (candidate in listOf(suspend { fromGitHub() }, suspend { fromModrinth() }, suspend { fromUnverified() })) {
             val latest = candidate() ?: continue
-            if (isSameVersion(mod, id.modrinthVersion, latest)) return ModCheck(mod, CheckStatus.UP_TO_DATE, latest, errors)
+            if (isSameVersion(mod, id.modrinthVersion, latest)) {
+                if (broken) continue
+                return ModCheck(mod, CheckStatus.UP_TO_DATE, latest, errors)
+            }
+            if (broken) return ModCheck(mod, CheckStatus.INCOMPATIBLE, latest, errors)
             if (isOlder(mod, id.modrinthVersion, latest)) {
                 sawOlder = true
                 continue
@@ -135,6 +174,7 @@ class UpdateChecker(
             return ModCheck(mod, CheckStatus.UPDATE_AVAILABLE, latest, errors)
         }
         val status = when {
+            broken -> CheckStatus.INCOMPATIBLE
             sawOlder -> CheckStatus.UP_TO_DATE
             answered -> CheckStatus.NO_COMPATIBLE_VERSION
             else -> CheckStatus.FAILED
