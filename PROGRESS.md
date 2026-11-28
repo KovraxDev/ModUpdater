@@ -3,12 +3,13 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] Source order Modrinth → GitHub fallback → prompt the user when neither fits; warn when a mod stopped releasing for this MC version (James 2026-11-27; replaces GitHub-first)
+- [ ] No-fit prompt: turn the "No 26.2 build on Modrinth or GitHub" note into an action — **ask James what it should offer** (keep / link a source / disable the jar?)
 
 ## Next
 - [ ] `ConflictChecker` (duplicates, MC version, deps, breaks)
 
 ## Done
+- [x] Source order Modrinth → GitHub fallback (GitHub only when Modrinth has nothing newer) + "discontinued" note (`ModCheck.newestMinecraft`: "Moved on to MC 26.3 — no 26.2 build", "Newer builds are for MC 26.3 only"); no-fit rows explain why. Real `check 3` (26.2): all mods from Modrinth, Odin flagged moved on to 26.3 (`core/check/`, `core/source/ModrinthSource`, `app/mods/`, `cli/`)
 - [x] Bug (James 2026-11-28): Update all put Odin 0.4.1 (26.3-only) on 26.2 → jar metadata decides MC fit: `VersionRange` + `supportsMinecraft`, `Updater` verify refuses wrong-MC jars, `JarProbe` checks MC-less GitHub picks, new `INCOMPATIBLE` status ("Needs MC 26.3") offering any fitting version. Real `check 3` (26.2): Odin no longer offered 0.4.1 (`core/mod/`, `core/check/`, `core/update/`, `app/mods/`, `cli/`)
 - [x] Running game: detected per instance (real Prism game found), "Close Minecraft" (graceful) + auto-continue, "Launch again" for Prism/MultiMC; CLI `running` (`core/game/`, `app/mods/`). Close + relaunch **not yet tried on a real game**
 - [x] Summary + Roll back last update: inline summary (old → new, failures), header/summary "Roll back" with confirm, last snapshot found per instance (`app/mods/UpdatePanel.kt`, `ModListModel`)
@@ -97,7 +98,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - Sidebar: "N folders couldn't be read" has no detail view yet — show paths + reasons on click
 - Sidebar: use real icons (refresh, launcher logos) — no icon library yet; text button for now
 - Check: a wrong GitHub link (404) shows as an error even when Modrinth answered — hide errors from sources that were skipped past
-- Check: GitHub calls are one per mod (60/hour unauthenticated) — a 50-mod folder with many GitHub links can hit the limit on first run; consider Modrinth-first when the jar came from Modrinth (needs a decision)
+- ~~Check: GitHub calls one per mod~~ → settled by Modrinth-first (2026-11-28)
 - CLI: console shows `—`/`·` as `?` on Windows code pages — set UTF-8 output or use ASCII
 - Known list could drop `github` for Odin (jar name has no MC version) — checker already prefers Modrinth there
 - Known list: fetch `known-mods.json` from the repo at launch (cache + fall back to `KnownModsList.bundled()`)
@@ -122,6 +123,7 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 
 ## Session log
 Newest at the top. One line each: date — what got done — context used.
+- 2026-11-28 — Side session: Modrinth-first source order + newest-MC "discontinued" note; live-verified on 26.2 — ~120k
 - 2026-11-28 — Side session: Odin wrong-MC bug fixed (VersionRange, verify check, JarProbe, INCOMPATIBLE status); real check on 26.2 confirms — ~75k
 - 2026-11-27 — Stable/Beta toggle, BackupManager, Updater + Update all (James tested: works), summary + Roll back, running-game detect/close/relaunch (real Prism game detected); queued Modrinth-first + discontinued warning; 140 tests — ~150k
 - 2026-11-27 — v0.2 start: Theme (palette, Inter 4.1, offscreen render tests), instance Sidebar, mod list rows; read→identify→check moved to core `InstanceChecker`; 109 tests — ~130k

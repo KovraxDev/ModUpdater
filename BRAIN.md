@@ -27,7 +27,7 @@ Core components:
 | `ModReader` | Reads `fabric.mod.json` from each jar, computes SHA-1/SHA-512 |
 | `ModIdentifier` | metadata → known list → Modrinth hash → GitHub link → Unknown |
 | `UpdateSource` (GitHub / Modrinth / CurseForge) | Latest version for an MC version + channel |
-| `UpdateChecker` | Current vs latest per mod, GitHub → Modrinth, no downgrades, jar metadata decides MC fit (`docs/flows/update-check.md`) |
+| `UpdateChecker` | Current vs latest per mod, Modrinth → GitHub, no downgrades, jar metadata decides MC fit (`docs/flows/update-check.md`) |
 | `ConflictChecker` | Duplicates, wrong MC version, missing deps, `breaks` |
 | `LoaderAdvisor` | Fabric loader mismatches: update loader vs older mod version vs hold back |
 | `BackupManager` | Snapshots to `mods-backup/<timestamp>/`, rollback, keep last N |
@@ -97,6 +97,9 @@ Newest at the bottom. Format: `YYYY-MM-DD — decision — why`.
 - 2026-11-28 — Check stage: a GitHub pick with no MC version in name/tag is downloaded by `JarProbe` (`CachingJarProbe`: `AppPaths.cacheDir()/jars/<sha256(url)>.jar`, 64 MB per jar, 256 MB LRU cap) and only offered when its metadata fits (same mod id too). Replaces the "only when Modrinth has nothing" trust rule — it's still tried last. Probe skipped when the pick is the installed version or older (no download needed). `UpdateChecker(probe = null)` keeps the old trust behaviour for tests.
 - 2026-11-28 — New `CheckStatus.INCOMPATIBLE`: installed jar's `depends.minecraft` excludes the instance ("Needs MC 26.3", bad colour, sorted first). Any fitting version is offered as `latest` **even if older** — no-downgrade must not block fixing a broken jar; `planUpdates` includes it. Unknown mods can be INCOMPATIBLE too.
 - 2026-11-28 — `Updater.apply(modsDir, minecraftVersion, updates)`: verify refuses a downloaded jar whose range excludes the instance ("built for Minecraft 26.3, not 26.2") — last line of defence for picks whose name lied.
+- 2026-11-28 — **Source order changed: Modrinth → GitHub (fallback)**, replacing GitHub → Modrinth (James 2026-11-27). GitHub is only asked when Modrinth has nothing newer that fits (nothing, error, or older than installed); Modrinth wins even when GitHub has a newer release. Cuts GitHub calls to the few Modrinth-less mods (60/hour limit). On James's 26.2 instance every identified mod now resolves from Modrinth.
+- 2026-11-28 — "Discontinued" warning = `ModCheck.newestMinecraft`: the newest Modrinth build for this loader + channel on **any** MC version (`version_files/update` without `game_versions` — verified live it's accepted; one batch per channel; a project-list call only for no-fit mods not matched by hash). Set when that build doesn't support this MC. Up-to-date rows only when it's ≥ 14 days newer than the fitting build **and** for a newer MC — mods releasing 26.2 + 26.3 together, and backports (ImmediatelyFast 1.21.1), aren't flagged. App note in the row; CLI "(newest build: MC x)".
+- 2026-11-28 — "Prompt the user when neither fits" is, for now, an explanation line in the row ("No 26.2 build on Modrinth or GitHub") — not yet an action. What the prompt should offer (keep / link a source / disable) is open for James.
 
 ## Conventions
 - Commits: `type: summary` — `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `session`.
