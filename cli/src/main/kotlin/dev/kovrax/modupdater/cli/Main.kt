@@ -3,10 +3,15 @@ package dev.kovrax.modupdater.cli
 import dev.kovrax.modupdater.core.check.CheckReport
 import dev.kovrax.modupdater.core.check.CheckStatus
 import dev.kovrax.modupdater.core.check.InstanceChecker
+import dev.kovrax.modupdater.core.conflict.CheckedMod
+import dev.kovrax.modupdater.core.conflict.ConflictChecker
 import dev.kovrax.modupdater.core.game.RunningGames
 import dev.kovrax.modupdater.core.game.WindowsGameProcesses
 import dev.kovrax.modupdater.core.instance.Instance
 import dev.kovrax.modupdater.core.instance.InstanceScanner
+import dev.kovrax.modupdater.core.instance.ModLoader
+import dev.kovrax.modupdater.core.mod.ModReadResult
+import dev.kovrax.modupdater.core.mod.ModReader
 import dev.kovrax.modupdater.core.source.Channel
 import dev.kovrax.modupdater.core.source.SourceError
 import kotlinx.coroutines.runBlocking
@@ -16,6 +21,7 @@ private const val USAGE = """Usage:
   modupdater instances              List every instance found on this PC
   modupdater check <number|name>    Show current vs latest for each mod (read-only)
       --beta                        Include beta versions
+  modupdater conflicts <number|name>  List duplicates, missing deps, breaks (offline, read-only)
   modupdater running                List instances whose game is running now (read-only)
 Env: GITHUB_TOKEN (optional) raises GitHub's limit from 60 to 5000 requests/hour."""
 
@@ -25,6 +31,7 @@ fun main(args: Array<String>) {
     val code = when (rest.firstOrNull()) {
         "instances" -> listInstances()
         "running" -> listRunning()
+        "conflicts" -> rest.getOrNull(1)?.let { conflicts(it) } ?: usage()
         "check" -> rest.getOrNull(1)?.let { runBlocking { check(it, if (beta) Channel.BETA else Channel.STABLE) } }
             ?: usage()
         else -> usage()
@@ -64,14 +71,30 @@ private fun listInstances(): Int {
     return 0
 }
 
-private suspend fun check(which: String, channel: Channel): Int {
+private fun pick(which: String): Instance? {
     val instances = scan()
-    val instance = which.toIntOrNull()?.let { instances.getOrNull(it - 1) }
+    return which.toIntOrNull()?.let { instances.getOrNull(it - 1) }
         ?: instances.firstOrNull { it.name.equals(which, ignoreCase = true) }
         ?: run {
             System.err.println("No instance \"$which\". Run `modupdater instances` to see the list.")
-            return 1
+            null
         }
+}
+
+private fun conflicts(which: String): Int {
+    val instance = pick(which) ?: return 1
+    println("${instance.name} — MC ${instance.minecraftVersion ?: "?"}, ${instance.loader} ${instance.loaderVersion ?: "?"}")
+    val mods = ModReader.readFolder(instance.modsDir).mapNotNull { (it as? ModReadResult.Success)?.mod }
+    val loader = instance.loaderVersion.takeIf { instance.loader == ModLoader.FABRIC }
+    val found = ConflictChecker.check(mods.map(CheckedMod::of), instance.minecraftVersion, loader)
+    println("${mods.size} mods, ${mods.sumOf { it.metadata.nested.size }} nested")
+    if (found.isEmpty()) println("No conflicts.")
+    found.forEach { println("[${it.severity.name.lowercase()}] ${it.message}  (${it.files.joinToString(", ")})") }
+    return 0
+}
+
+private suspend fun check(which: String, channel: Channel): Int {
+    val instance = pick(which) ?: return 1
     println("${instance.name} — ${instance.launcher.displayName}, MC ${instance.minecraftVersion ?: "?"}, ${instance.loader}, ${channel.name.lowercase()}")
     println(instance.modsDir)
 

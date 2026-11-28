@@ -7,7 +7,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.io.InputStream
+import java.util.zip.ZipInputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.zip.ZipException
@@ -31,19 +34,28 @@ object ModReader {
     }
 
     fun read(jar: Path): ModReadResult {
-        val text = try {
+        val metadata = try {
             ZipFile(jar.toFile()).use { zip ->
                 val entry = zip.getEntry(METADATA_FILE) ?: return ModReadResult.NotFabricMod(jar)
-                zip.getInputStream(entry).use { it.readBytes().decodeToString() }
+                val text = zip.getInputStream(entry).use { it.readBytes().decodeToString() }
+                val parsed = parseMetadata(text).getOrElse {
+                    return ModReadResult.Failed(jar, "Bad $METADATA_FILE: ${it.message}")
+                }
+                val nested = parsed.jars.flatMap { path ->
+                    val nestedEntry = zip.getEntry(path.removePrefix("/")) ?: return@flatMap emptyList()
+                    // A broken nested jar never fails the outer one — conflict checks just know less.
+                    try {
+                        zip.getInputStream(nestedEntry).use { readNested(it, depth = 1) }
+                    } catch (e: IOException) {
+                        emptyList()
+                    }
+                }
+                parsed.copy(nested = nested)
             }
         } catch (e: ZipException) {
             return ModReadResult.Failed(jar, "Not a valid jar: ${e.message}")
         } catch (e: IOException) {
             return ModReadResult.Failed(jar, "Couldn't read file: ${e.message}")
-        }
-
-        val metadata = parseMetadata(text).getOrElse {
-            return ModReadResult.Failed(jar, "Bad $METADATA_FILE: ${it.message}")
         }
 
         return try {
@@ -69,7 +81,52 @@ object ModReader {
             depends = root.versionMap("depends"),
             breaks = root.versionMap("breaks"),
             icon = iconPath(root["icon"]),
+            provides = (root["provides"] as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) },
+            conflicts = root.versionMap("conflicts"),
+            jars = (root["jars"] as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonObject)?.string("file")?.takeIf(String::isNotBlank) },
         )
+    }
+
+    /** Deepest jar-in-jar level read; real mods rarely go past 2. */
+    private const val MAX_NESTING = 4
+
+    /** Cap on one nested jar's size held in memory — bundled libraries are small. */
+    private const val MAX_NESTED_BYTES = 64 shl 20
+
+    /**
+     * Reads the jar in [input] (a jar-in-jar stream) and the jars it bundles. Non-Fabric or broken
+     * nested jars give nothing.
+     */
+    private fun readNested(input: InputStream, depth: Int): List<NestedMod> {
+        if (depth > MAX_NESTING) return emptyList()
+        val entries = HashMap<String, ByteArray>()
+        ZipInputStream(input).use { zin ->
+            var total = 0L
+            while (true) {
+                val e = zin.nextEntry ?: break
+                val keep = e.name == METADATA_FILE || e.name.endsWith(".jar", ignoreCase = true)
+                if (!keep || e.isDirectory) continue
+                val bytes = zin.readNBytes(MAX_NESTED_BYTES + 1)
+                if (bytes.size > MAX_NESTED_BYTES) continue
+                total += bytes.size
+                if (total > MAX_NESTED_BYTES) break
+                entries[e.name] = bytes
+            }
+        }
+        val meta = entries[METADATA_FILE]?.let { parseMetadata(it.decodeToString()).getOrNull() }
+            ?: return emptyList()
+        val self = NestedMod(meta.id, meta.version, meta.provides)
+        val inner = meta.jars.flatMap { path ->
+            val bytes = entries[path.removePrefix("/")] ?: return@flatMap emptyList()
+            try {
+                readNested(ByteArrayInputStream(bytes), depth + 1)
+            } catch (e: IOException) {
+                emptyList()
+            }
+        }
+        return listOf(self) + inner
     }
 
     /**

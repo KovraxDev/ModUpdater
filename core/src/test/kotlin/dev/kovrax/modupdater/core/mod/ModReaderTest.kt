@@ -17,6 +17,56 @@ class ModReaderTest {
     @TempDir
     lateinit var dir: Path
 
+    private fun zipBytes(entries: Map<String, ByteArray>): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            entries.forEach { (n, c) ->
+                zip.putNextEntry(ZipEntry(n))
+                zip.write(c)
+                zip.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    @Test
+    fun `reads provides, conflicts and nested jars two levels deep`() {
+        val inner = zipBytes(mapOf("fabric.mod.json" to """{"id":"fabric-api-base","version":"0.4.1"}""".toByteArray()))
+        val middle = zipBytes(
+            mapOf(
+                "fabric.mod.json" to """{"id":"fabric-key-binding-api-v1","version":"1.0.5","provides":["keybinds"],"jars":[{"file":"META-INF/jars/base.jar"}]}""".toByteArray(),
+                "META-INF/jars/base.jar" to inner,
+            ),
+        )
+        val broken = "not a zip".toByteArray()
+        val path = dir.resolve("fabric-api.jar")
+        Files.write(
+            path,
+            zipBytes(
+                mapOf(
+                    "fabric.mod.json" to """
+                        {"id":"fabric-api","version":"0.130.0","provides":["fabric"],
+                         "conflicts":{"oldmod":"<2"},
+                         "jars":[{"file":"META-INF/jars/keys.jar"},{"file":"META-INF/jars/broken.jar"},{"file":"META-INF/jars/missing.jar"}]}
+                    """.toByteArray(),
+                    "META-INF/jars/keys.jar" to middle,
+                    "META-INF/jars/broken.jar" to broken,
+                ),
+            ),
+        )
+
+        val m = assertIs<ModReadResult.Success>(ModReader.read(path)).mod.metadata
+        assertEquals(listOf("fabric"), m.provides)
+        assertEquals(mapOf("oldmod" to listOf("<2")), m.conflicts)
+        assertEquals(
+            listOf(
+                NestedMod("fabric-key-binding-api-v1", "1.0.5", listOf("keybinds")),
+                NestedMod("fabric-api-base", "0.4.1"),
+            ),
+            m.nested,
+        )
+    }
+
     private fun jar(name: String, entries: Map<String, String>): Path {
         val path = dir.resolve(name)
         ZipOutputStream(path.outputStream()).use { zip ->

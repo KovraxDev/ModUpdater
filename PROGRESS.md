@@ -3,11 +3,12 @@
 Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now** to 1–3 items. Move, don't delete.
 
 ## Now
-- [ ] `ConflictChecker` (duplicates, MC version, deps, breaks)
+- [ ] Show conflicts: run `ConflictChecker` on the installed folder in the mod list (row/banner), and on the planned folder in `Updater` after verify — hold back mods that add a blocking conflict
 
 ## Next
 
 ## Done
+- [x] `ConflictChecker` (`core/conflict/`): duplicates (id + `provides`), wrong MC, missing / wrong-version deps (incl. `fabricloader`), `breaks` (blocking), `conflicts` (warning); `ModReader` now reads `provides`, `conflicts` and jar-in-jar mods (nested, flattened); CLI `conflicts <n>`. Real run on 4 instances: only true hit = duplicate Dynamic FPS on MAIN (`cyemer-1.21.11.jar` is a renamed 4.3.5 next to 3.11.6)
 - [x] No-fit prompt (James chose Keep + Link a source): row buttons Keep / Undo keep / Link a source (inline paste box, `SourceLink.parse`) / Unlink; choices saved in `user-choices.json` (`UserChoices`), user links win identification; also on Unknown and incompatible-without-fix rows. **Not yet clicked in the real app** (`core/identify/`, `app/mods/`)
 - [x] Source order Modrinth → GitHub fallback (GitHub only when Modrinth has nothing newer) + "discontinued" note (`ModCheck.newestMinecraft`: "Moved on to MC 26.3 — no 26.2 build", "Newer builds are for MC 26.3 only"); no-fit rows explain why. Real `check 3` (26.2): all mods from Modrinth, Odin flagged moved on to 26.3 (`core/check/`, `core/source/ModrinthSource`, `app/mods/`, `cli/`)
 - [x] Bug (James 2026-11-28): Update all put Odin 0.4.1 (26.3-only) on 26.2 → jar metadata decides MC fit: `VersionRange` + `supportsMinecraft`, `Updater` verify refuses wrong-MC jars, `JarProbe` checks MC-less GitHub picks, new `INCOMPATIBLE` status ("Needs MC 26.3") offering any fitting version. Real `check 3` (26.2): Odin no longer offered 0.4.1 (`core/mod/`, `core/check/`, `core/update/`, `app/mods/`, `cli/`)
@@ -54,7 +55,8 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - [x] Summary screen + Roll back last update
 
 ### v0.3 — Safety
-- [ ] `ConflictChecker` (duplicates, MC version, deps, breaks)
+- [x] `ConflictChecker` (duplicates, MC version, deps, breaks)
+- [ ] Show conflicts in the app + hold back in `Updater`
 - [ ] Read installed Fabric loader version per launcher
 - [ ] `LoaderAdvisor`: update loader / older compatible mod version / hold back
 - [ ] Loader recommendation banner + per-launcher manual instructions
@@ -119,10 +121,13 @@ Rules: tick `[x]` only when built **and** tested **and** committed. Keep **Now**
 - CurseForge custom modding folder (moved in app settings) isn't read — only the default path. Find where the app stores it
 - MultiMC has no default location — needs "Add folder" (v0.3) to be usable
 - Modrinth App: check whether it re-syncs/overwrites jars we swap (it tracks `instance_files` by SHA-1) before v0.2 "Update all"
-- Read nested jars (`META-INF/jars/`, jar-in-jar) for conflict checks in v0.3
+- ~~Read nested jars for conflict checks~~ → done 2026-11-28 (`NestedMod`)
+- Conflicts: `recommends`/`suggests` ignored — could show as hints
+- Conflicts: James's MAIN instance has two Dynamic FPS jars (`cyemer-1.21.11.jar` = 4.3.5, plus 3.11.6) — tell James
 
 ## Session log
 Newest at the top. One line each: date — what got done — context used.
+- 2026-11-28 — `ConflictChecker` + nested-jar/provides reading + CLI `conflicts`; real run on 4 instances, mixinextras false alarm fixed — ~45k
 - 2026-11-28 — Side session: no-fit prompt (Keep / Link a source), `UserChoices` store, user links win identification — ~165k
 - 2026-11-28 — Side session: Modrinth-first source order + newest-MC "discontinued" note; live-verified on 26.2 — ~120k
 - 2026-11-28 — Side session: Odin wrong-MC bug fixed (VersionRange, verify check, JarProbe, INCOMPATIBLE status); real check on 26.2 confirms — ~75k
