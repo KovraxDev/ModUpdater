@@ -31,6 +31,19 @@ data class FabricModMetadata(
 ) {
     /** Display name, falling back to the id like Fabric does. */
     val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: id
+
+    /**
+     * Does this jar's `depends.minecraft` allow Minecraft [mc]? Null when it declares no Minecraft
+     * dependency or the range/version can't be parsed. The jar's own metadata is the truth: file names
+     * and release tags often don't say which MC version a jar is for.
+     */
+    fun supportsMinecraft(mc: String): Boolean? {
+        val ranges = depends["minecraft"] ?: return null
+        return VersionRange.matches(ranges, mc)
+    }
+
+    /** Short label of the Minecraft version this jar needs (`>=26.3- <26.4-` → `26.3`), or null. */
+    val minecraftRequirement: String? get() = depends["minecraft"]?.let(VersionRange::describe)
 }
 
 /** Result of reading one jar. Errors are values, never thrown. */
